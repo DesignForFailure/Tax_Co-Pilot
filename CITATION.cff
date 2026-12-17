@@ -11,6 +11,7 @@ authors:
   - name: "DesignForFailure"
   - name: "Claude (Anthropic)"
   - name: "Codex (OpenAI)"
+  - name: "Gemini (Google)"
   - name: "Tax Co-Pilot Contributors"
 license: AGPL-3.0-or-later
 repository-code: "https://github.com/DesignForFailure/Tax_Co-Pilot"
