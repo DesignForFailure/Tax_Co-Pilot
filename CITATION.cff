@@ -8,6 +8,9 @@ abstract: >-
   rules-as-data architecture: tax logic lives in versioned, checksummed
   YAML rule packs, and every calculation produces a full audit trace.
 authors:
+  - name: "DesignForFailure"
+  - name: "Claude (Anthropic)"
+  - name: "Codex (OpenAI)"
   - name: "Tax Co-Pilot Contributors"
 license: AGPL-3.0-or-later
 repository-code: "https://github.com/DesignForFailure/Tax_Co-Pilot"
