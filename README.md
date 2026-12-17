@@ -532,6 +532,10 @@ Tax_Co-Pilot/
 
 Tax Co-Pilot is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.
 
+### Authors
+
+Built by [DesignForFailure](https://github.com/DesignForFailure), Claude (Anthropic) and Codex (OpenAI) as co-authors.
+
 ### Encryption Engine
 
 Database encryption at rest is powered by **[SQLCipher](https://www.zetetic.net/sqlcipher/)** (AES-256), Copyright 2008-2024 Zetetic LLC, licensed under BSD-3-Clause. SQLCipher is built on [SQLite](https://www.sqlite.org/) (public domain).
