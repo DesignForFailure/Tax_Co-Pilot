@@ -87,7 +87,7 @@ Notes
 
 Legal & Acknowledgments
 -----------------------
-Built by DesignForFailure, Claude (Anthropic) and Codex (OpenAI) as co-authors.
+Built by DesignForFailure, Claude (Anthropic), Codex (OpenAI) and Gemini (Google) as co-authors.
 Database encryption powered by SQLCipher (c) 2008-2024 Zetetic LLC (BSD-3-Clause).
 Cryptography library (Apache-2.0 OR BSD-3-Clause) with OpenSSL (Apache-2.0).
 All third-party licenses are permissive and AGPL-3.0-compatible.

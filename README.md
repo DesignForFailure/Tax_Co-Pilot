@@ -534,7 +534,7 @@ Tax Co-Pilot is licensed under the **GNU Affero General Public License v3.0 or l
 
 ### Authors
 
-Built by [DesignForFailure](https://github.com/DesignForFailure), Claude (Anthropic) and Codex (OpenAI) as co-authors.
+Built by [DesignForFailure](https://github.com/DesignForFailure), Claude (Anthropic), Codex (OpenAI) and Gemini (Google) as co-authors.
 
 ### Encryption Engine
 
