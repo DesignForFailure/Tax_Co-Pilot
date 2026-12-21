@@ -23,3 +23,8 @@ repos:
           - pydantic>=2
           - types-PyYAML
         args: [--config-file=pyproject.toml]
+
+  - repo: https://github.com/fsfe/reuse-tool
+    rev: v6.2.0
+    hooks:
+      - id: reuse
