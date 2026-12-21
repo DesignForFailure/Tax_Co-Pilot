@@ -431,7 +431,7 @@ A: Tax Co-Pilot implements industry-standard encryption (AES-256, PBKDF2). Compl
 ## Support
 
 For issues or questions:
-- GitHub Issues: https://github.com/tax-co-pilot/Tax_Co-Pilot/issues
+- GitHub Issues: https://github.com/DesignForFailure/Tax_Co-Pilot/issues
 - Security concerns: See SECURITY.md in the project root
 
 ## Technical Details

@@ -6,8 +6,10 @@
 version = 1
 
 [[annotations]]
+# Owner-written areas only, so that a third-party file added elsewhere (vendored library, font, minified JS,
+# image, data file) fails `reuse lint` until it is annotated with its real holder and license.
 # Owner-written files that carry only a license tag, or no tag at all (strict JSON, agent instruction file).
-path = "**"
+path = ["app/**", "tests/**", "scripts/**", "docs/**", ".github/**", ".agent_tools/**", ".claude/**", "rule_packs/**", "main.py", "*.md", "*.txt", "*.toml", "*.cff", "*.yaml", "*.cfg", ".gitignore", ".editorconfig", "run.sh", "run.bat"]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
@@ -30,7 +32,8 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 [[annotations]]
 # Prose in the file quotes an SPDX tag, which the reuse parser reads as an invalid expression of the file.
 # CLAUDE.md is an agent instruction file and is not edited; the license is the repository license.
-path = ["CLAUDE.md", "**/CLAUDE.md", "CHANGELOG.md", "**/CHANGELOG.md"]
+# qa-remediation.md quotes the old wrong identifier as historical before-text, which is not a license grant.
+path = ["CLAUDE.md", "**/CLAUDE.md", "CHANGELOG.md", "**/CHANGELOG.md", "docs/superpowers/plans/2026-03-18-qa-remediation.md"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

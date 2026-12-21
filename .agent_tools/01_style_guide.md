@@ -16,7 +16,7 @@ from __future__ import annotations
 ```
 
 ## Licensing Rule (REUSE)
-- Every new file carries the one-line SPDX license tag shown above, in the comment syntax of its file type (`{# ... #}` in Jinja templates, never an HTML comment there). Copyright for files that carry only that tag comes from the catch-all annotation in `REUSE.toml`; do not repeat it per file.
+- Every new file carries the one-line SPDX license tag shown above, in the comment syntax of its file type (`{# ... #}` in Jinja templates, never an HTML comment there). Files that carry only that tag get their copyright from the catch-all annotation in `REUSE.toml`; do not repeat it per file.
 - Files that cannot hold a comment or are read byte for byte (strict JSON such as `.claude/settings.json`, `LICENSE`, agent instruction files such as `CLAUDE.md`, and rule-pack YAML, whose bytes are checksummed) get a `REUSE.toml` annotation instead of an in-file edit.
 - Do not quote the tag inside backticks in prose: the reuse parser reads it as the file's own license expression.
 - Check with `uvx reuse lint`; it must end "compliant". CI and pre-commit run the same check.

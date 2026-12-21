@@ -71,7 +71,7 @@ This is a notification pursuant to 15 CFR §742.15(b) and EAR §740.13(e)
 regarding publicly available encryption source code.
 
 Software Name: Tax_Co-Pilot
-URL: https://github.com/tax-co-pilot/Tax_Co-Pilot
+URL: https://github.com/DesignForFailure/Tax_Co-Pilot
 License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
 Cryptographic Functionality:
