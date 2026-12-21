@@ -219,8 +219,18 @@ def test_restore_rejects_plaintext_over_encrypted(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         ie, "detect_encryption_state", lambda _: DatabaseState.ENCRYPTED_SQLCIPHER
     )
-    # database_locked() consults the real (plaintext, unlocked) test DB, so
-    # the request reaches the downgrade check.
+    # A cached password marks the database unlocked so the request reaches the
+    # downgrade check (a plaintext file with encryption on is otherwise locked).
+    from app.services import database as db_module
+
+    db_module.set_cached_password("a-test-password")
+    try:
+        _post_plaintext_restore()
+    finally:
+        db_module.clear_cached_password()
+
+
+def _post_plaintext_restore() -> None:
     plaintext_sqlite = b"SQLite format 3\x00" + b"\x00" * 100
     resp = _client().post(
         "/restore",

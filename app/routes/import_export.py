@@ -241,6 +241,15 @@ async def import_returns(request: Request) -> Response:
 def backup_database() -> Response:
     if not DB_PATH.exists():
         return HTMLResponse("No database file found", status_code=404)
+    if (
+        encryption_config.enabled
+        and detect_encryption_state(DB_PATH) == DatabaseState.UNENCRYPTED
+    ):
+        # An encrypted file is safe to hand out locked (it is ciphertext); a
+        # plaintext file that has not been migrated yet is not.
+        locked_response = locked_database_response()
+        if locked_response is not None:
+            return locked_response
     try:
         with closing(get_connection()) as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

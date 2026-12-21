@@ -108,13 +108,16 @@ def startup() -> None:
                 init_db()
                 logger.info("Plaintext database migrated to encrypted at startup")
             else:
+                # Fail closed: the plaintext file is neither opened nor
+                # written until the unlock page migrates it (see
+                # database_locked, which treats this state as locked).
                 logger.warning(
                     "Encryption enabled but the existing database is unencrypted "
-                    "and no password is available (source=%s); data remains "
-                    "PLAINTEXT until a password is provided via the unlock page",
+                    "and no password is available (source=%s); the database "
+                    "stays locked until a password is provided via the unlock "
+                    "page, which migrates it to encrypted",
                     encryption_config.password_source,
                 )
-                init_db()
     else:
         init_db()
 
@@ -137,7 +140,12 @@ def database_locked() -> bool:
         # database is never silently created plaintext.
         return not get_cached_password()
 
-    return db_state == DatabaseState.ENCRYPTED_SQLCIPHER and not get_cached_password()
+    # Both an encrypted file and a not-yet-migrated plaintext file stay locked
+    # until a password is cached; /unlock decrypts or migrates respectively.
+    return (
+        db_state in (DatabaseState.ENCRYPTED_SQLCIPHER, DatabaseState.UNENCRYPTED)
+        and not get_cached_password()
+    )
 
 
 def locked_database_response() -> RedirectResponse | HTMLResponse | None:
