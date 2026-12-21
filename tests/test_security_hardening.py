@@ -102,3 +102,14 @@ def test_formula_evaluator_fails_closed_on_malformed_input(expr: str) -> None:
     engine = CalculationEngine.__new__(CalculationEngine)
     with pytest.raises(RulePackError):
         engine._safe_eval(expr, {"a": Decimal(2), "b": Decimal(2)})
+
+
+def test_python_provider_key_derivation_matches_pbkdf2_test_vector() -> None:
+    """PBKDF2-HMAC-SHA256 known answer (password/salt, 4096 iterations, 32 bytes)."""
+    from app.services.encryption import PythonEncryptionProvider
+
+    provider = PythonEncryptionProvider()
+    provider.kdf_iterations = 4096  # the constructor enforces a 100k floor
+    assert provider._derive_key("password", b"salt").hex() == (
+        "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"
+    )

@@ -19,8 +19,8 @@ export control regulations in various jurisdictions.
 
 - **Primary:** SQLCipher (C library) provides transparent AES-256 encryption of
   the SQLite database at the page level.
-- **No fallback:** The code contains a Python-layer provider stub that uses the
-  `cryptography` library only for PBKDF2 key derivation; its runtime
+- **No fallback:** The code contains a Python-layer provider stub that derives a
+  key with PBKDF2 from the Python standard library; its runtime
   encryption path is disabled and raises an error. No Fernet or other
   field-level encryption is performed. If SQLCipher is not installed, the
   database stays unencrypted.

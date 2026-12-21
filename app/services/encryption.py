@@ -510,17 +510,11 @@ class PythonEncryptionProvider(EncryptionProvider):
         Returns:
             32-byte encryption key
         """
-        from cryptography.hazmat.primitives import hashes
-        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-
-        kdf = PBKDF2HMAC(
-            algorithm=hashes.SHA256(),
-            length=32,
-            salt=salt,
-            iterations=self.kdf_iterations,
+        # hashlib's PBKDF2 is byte-identical to cryptography's PBKDF2HMAC and
+        # avoids a runtime dependency for this legacy, runtime-disabled path.
+        derived_key: bytes = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), salt, self.kdf_iterations, dklen=32
         )
-        # kdf.derive returns bytes
-        derived_key: bytes = kdf.derive(password.encode("utf-8"))
         return derived_key
 
     def create_connection(

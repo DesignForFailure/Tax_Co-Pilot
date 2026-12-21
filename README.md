@@ -548,7 +548,7 @@ Built by [DesignForFailure](https://github.com/DesignForFailure), Claude (Anthro
 
 Database encryption at rest is powered by **[SQLCipher](https://www.zetetic.net/sqlcipher/)** (AES-256), Copyright 2008-2024 Zetetic LLC, licensed under BSD-3-Clause. SQLCipher is built on [SQLite](https://www.sqlite.org/) (public domain).
 
-The **[cryptography](https://github.com/pyca/cryptography)** library is used for legacy/compatibility encryption tooling (Apache-2.0 OR BSD-3-Clause), including **[OpenSSL](https://www.openssl.org/)** (Apache-2.0).
+SQLCipher links **[OpenSSL](https://www.openssl.org/)** (Apache-2.0) for its cryptographic primitives. The **[cryptography](https://github.com/pyca/cryptography)** library (Apache-2.0 OR BSD-3-Clause, bundling OpenSSL) is not a direct dependency; on Linux it is installed as a dependency of `keyring` (through SecretStorage) and is not used by this application's own code.
 
 ### Key Dependencies
 
