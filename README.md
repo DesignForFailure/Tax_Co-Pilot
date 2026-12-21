@@ -18,7 +18,7 @@ $$$$$$$$╱______   __    __       ╱$$$$$$  │  ______          $$$$$$$  │$
 **Local-first, privacy-preserving personal tax software**
 
 [![CI](https://github.com/DesignForFailure/Tax_Co-Pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/DesignForFailure/Tax_Co-Pilot/actions/workflows/ci.yml)
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://python.org)
 [![Status: Stable](https://img.shields.io/badge/Status-Stable-brightgreen.svg)](#project-status)
 
@@ -264,7 +264,8 @@ Tax_Co-Pilot/
 │   │   └── tax_calculation_error.yml
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   └── workflows/
-│       └── ci.yml
+│       ├── ci.yml
+│       └── reuse.yml
 ├── .gitignore
 ├── .pre-commit-config.yaml
 ├── AGENTS.md
@@ -372,12 +373,15 @@ Tax_Co-Pilot/
 │           ├── 2026-03-22-rule-pack-editor-design.md
 │           └── 2026-07-03-authoring-for-non-coders-design.md
 ├── LICENSE
+├── LICENSES/
+│   └── AGPL-3.0-or-later.txt
 ├── main.py
 ├── pyproject.toml
 ├── README.md
 ├── README.txt
 ├── requirements-dev.txt
 ├── requirements.txt
+├── REUSE.toml
 ├── ROADMAP.md
 ├── rule_packs/
 │   ├── federal/
@@ -530,7 +534,11 @@ Tax_Co-Pilot/
 
 ## Legal & Acknowledgments
 
-Tax Co-Pilot is licensed under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later). See [LICENSE](LICENSE) for the full text.
+Copyright (C) 2026 Tax_Co-Pilot Contributors.
+
+Tax Co-Pilot is licensed under the **GNU Affero General Public License, version 3 or (at your option) any later version** (SPDX identifier `AGPL-3.0-or-later`). The full text is in [LICENSE](LICENSE) and [LICENSES/AGPL-3.0-or-later.txt](LICENSES/AGPL-3.0-or-later.txt). Each source file states its license in its own first lines; [REUSE.toml](REUSE.toml) supplies the copyright and license for files that cannot carry a comment (such as `.claude/settings.json`) and the copyright for files that carry only a license tag. Third-party attribution is in [docs/NOTICE.md](docs/NOTICE.md). Check compliance with `uvx reuse lint`.
+
+Versions published before this change keep the terms they were published under. `AGENTS.md` and the code snippets in `docs/superpowers/plans/` were published with the identifier `GPL-3.0-or-later` by mistake; the repository has always been AGPL-3.0-or-later, and those files are corrected from this version on.
 
 ### Authors
 

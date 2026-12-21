@@ -72,7 +72,7 @@ regarding publicly available encryption source code.
 
 Software Name: Tax_Co-Pilot
 URL: https://github.com/tax-co-pilot/Tax_Co-Pilot
-License: GNU Affero General Public License v3.0 (AGPL-3.0)
+License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
 Cryptographic Functionality:
 - AES-256-CBC database encryption via SQLCipher

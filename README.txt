@@ -80,7 +80,8 @@ Execute the test suite with:
 
 Notes
 -----
-- This project is licensed under the GNU AGPL v3. See the LICENSE file.
+- This project is licensed under the GNU AGPL v3 or (at your option) any later version
+  (AGPL-3.0-or-later). See the LICENSE file.
 - This project is local-first and intended to run on your own machine.
 - It is an engineering system for tax modeling and reproducible calculations,
   not legal or tax advice.
