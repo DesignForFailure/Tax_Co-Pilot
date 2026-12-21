@@ -713,6 +713,12 @@ def _migrate_to_sqlcipher(
             sidecar = Path(str(db_path) + suffix)
             sidecar.unlink(missing_ok=True)
 
+        logger.warning(
+            "Migration complete: the PLAINTEXT original is kept as %s. Delete it "
+            "securely once you have confirmed the encrypted database opens.",
+            backup_path.name,
+        )
+
     except Exception as e:
         # Cleanup on failure
         logger.error("Encryption migration failed", exc_info=True)

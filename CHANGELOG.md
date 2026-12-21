@@ -10,6 +10,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+- **Encryption at rest no longer fails open.** With encryption enabled, an existing plaintext database and no password from the environment or keyring, the app used to keep serving and writing the plaintext file (only a log warning). That state now counts as locked: pages redirect to `/unlock`, which migrates the file to encrypted, and `/backup` refuses to hand out the plaintext file. Regression tests in `tests/test_encryption_fail_closed.py`.
+- **Documentation described a Fernet fallback encryption that does not exist.** `docs/EXPORT_CONTROL.md` (including the notification template), `docs/ENCRYPTION.md`, `SECURITY.md` and `CLAUDE.md` now say SQLCipher is the only runtime backend. `TAX_COPILOT_KEY_ITERATIONS` is documented as currently inert, matching the existing known-limitation note.
+- **Unreachable security contacts.** `SECURITY.md` and `CODE_OF_CONDUCT.md` pointed at `.local` mailboxes; they now point to GitHub private vulnerability reporting.
+- Third-party notice (`docs/NOTICE.md`, in-app legal page) lists the 15 resolved runtime packages it omitted. Declared floor `fastapi>=0.109.1` (older releases return HTTP 400 on every page with the template call signature the app uses).
+
+### Security
+- `/docs`, `/redoc` and `/openapi.json` are disabled (they referenced CDN assets blocked by the CSP and exposed the route map).
+- `verify_csrf` also rejects a request whose `Origin` (or `Referer`) host and port differ from the `Host` it arrived on, because cookies are not port-isolated on localhost.
+- The direct `cryptography` dependency is removed; the unreachable legacy PBKDF2 helper uses `hashlib.pbkdf2_hmac` (verified byte-identical, known-answer test added). `cryptography` is still installed on Linux through `keyring`.
+- After migrating to encryption, the app logs a warning naming the retained plaintext `.unencrypted.backup` file.
+- CI: actions pinned by commit SHA, checkout no longer persists credentials, Dependabot for Actions and pip, `constraints.txt` records the tested dependency set, and `pysqlcipher3` is installed so the encrypted-database tests run (804 pass, 0 skipped).
+- Negative tests for Host-header, CSRF and malformed-formula handling (`tests/test_security_hardening.py`).
+
 ### Added
 - **Author credit.** `README.md` (Legal & Acknowledgments), `README.txt` and `CITATION.cff` now name the project's co-authors: DesignForFailure, Claude (Anthropic), Codex (OpenAI) and Gemini (Google). Documentation only; no code or rule-pack change.
 - **Windows installation and launch support.** New `run.bat` launcher mirroring `run.sh` (double-clickable from File Explorer or runnable from Command Prompt / PowerShell). `README.md` and `README.txt` now document Windows install and run steps, including the `py` launcher, the optional-only nature of the SQLCipher build dependencies (the default install has encryption disabled, so native Windows needs no compiler). Corrected the previously inaccurate encryption docs: there is **no prebuilt SQLCipher wheel on PyPI for Windows** (`pysqlcipher3` is source-only on all platforms), so `docs/ENCRYPTION.md` now documents the WSL / conda shortcuts and the full native-Windows from-source build chain (MSVC C++ Build Tools + OpenSSL + SQLCipher amalgamation). The README repository tree includes `run.bat`.

@@ -109,6 +109,8 @@ If you already have an unencrypted database:
 5. **After successful migration**:
    - Test that you can access your data
    - Keep the `.unencrypted.backup` file until confirmed working
+   - The app logs a warning naming this file after the migration; it is
+     never deleted automatically and still holds all your data in plaintext
    - Securely delete backup when ready:
      ```bash
      shred -u data/tax_copilot.db.unencrypted.backup  # Linux

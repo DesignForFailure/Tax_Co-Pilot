@@ -113,6 +113,8 @@ py -m pip install -r requirements-dev.txt
 > whichever resolves on your `PATH`. If you prefer an isolated environment, create a
 > virtualenv first with `py -m venv .venv` and activate it via `.venv\Scripts\activate`.
 
+Tax Co-Pilot is run from a source checkout and is not published to PyPI: rule packs, templates, static files and `data/` are located relative to the checkout, so a wheel or sdist built from `pyproject.toml` is not self-contained.
+
 ### Run
 
 **macOS / Linux / WSL**
@@ -578,6 +580,10 @@ SQLCipher links **[OpenSSL](https://www.openssl.org/)** (Apache-2.0) for its cry
 | keyring | MIT | OS credential storage |
 
 All third-party licenses are permissive and compatible with AGPL-3.0. Full attribution in [docs/NOTICE.md](docs/NOTICE.md).
+
+### Rule Pack Sources
+
+Rule-pack parameters are drawn from the IRS (Revenue Procedures, form instructions, publications) and each state's revenue department. The packs do not yet carry a structured per-parameter citation, and the rule-pack checksum covers pack file bytes, so adding citations changes the checksum. Where a figure matters to you, check it against the authority for that tax year; a parameter that is wrong is exactly what the `tax_calculation_error` issue form is for. Adding per-parameter source fields to the pack manifests is tracked as future work.
 
 ### Export Control
 

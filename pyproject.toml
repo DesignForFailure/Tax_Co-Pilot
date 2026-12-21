@@ -52,6 +52,9 @@ Repository = "https://github.com/DesignForFailure/Tax_Co-Pilot"
 Issues = "https://github.com/DesignForFailure/Tax_Co-Pilot/issues"
 Documentation = "https://github.com/DesignForFailure/Tax_Co-Pilot#readme"
 
+# The application is run from a source checkout (rule packs, templates, static
+# files and data/ are located relative to it); a built wheel or sdist contains
+# only the Python package and does not run on its own.
 [tool.setuptools.packages.find]
 include = ["app*"]
 
