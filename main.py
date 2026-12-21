@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
     clear_cached_password()
 
-app = FastAPI(title="Tax Copilot", version=__version__, lifespan=lifespan)
+app = FastAPI(title="Tax Copilot", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)  # docs UI loads CDN assets the CSP blocks
 app.state.base_dir = BASE_DIR
 app.state.templates = TEMPLATES
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
