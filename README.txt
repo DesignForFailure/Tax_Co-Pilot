@@ -23,7 +23,8 @@ From the repository root:
     python -m pip install --upgrade pip
     python -m pip install -r requirements.txt
 
-(Optional for development tools/tests):
+(Needed to run the tests and linters; encryption at rest additionally needs the
+SQLCipher build dependencies and: python -m pip install -e ".[sqlcipher]", see docs/ENCRYPTION.md):
 
     python -m pip install -r requirements-dev.txt
 

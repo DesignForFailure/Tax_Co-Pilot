@@ -22,7 +22,7 @@ classifiers = [
   "Framework :: FastAPI",
 ]
 dependencies = [
-  "fastapi>=0.100.0",
+  "fastapi>=0.109.1",
   "uvicorn>=0.23.0",
   "pydantic>=2.0.0",
   "PyYAML>=6.0",

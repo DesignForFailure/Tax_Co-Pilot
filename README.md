@@ -63,7 +63,7 @@ Most consumer tax software hides its logic, can't reproduce historical results, 
 
 - Python 3.11+
 - pip
-- System build dependencies (required to compile `pysqlcipher3`):
+- Optional, only for encryption at rest: system build dependencies to compile `pysqlcipher3`. Without them the app installs and runs with encryption off:
 
   | Distro | Command |
   |--------|---------|
@@ -89,8 +89,14 @@ Most consumer tax software hides its logic, can't reproduce historical results, 
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-# Optional: dev tooling (ruff, mypy, pip-audit)
+# Optional: encryption at rest (needs the build dependencies above)
+python -m pip install -e ".[sqlcipher]"
+
+# Needed to run the tests and linters (ruff, mypy, pytest, pip-audit)
 python -m pip install -r requirements-dev.txt
+
+# Optional: install the exact dependency versions the project is tested with
+# python -m pip install -c constraints.txt -r requirements.txt
 ```
 
 **Windows (PowerShell or Command Prompt)**
@@ -99,7 +105,7 @@ python -m pip install -r requirements-dev.txt
 py -m pip install --upgrade pip
 py -m pip install -r requirements.txt
 
-REM Optional: dev tooling (ruff, mypy, pip-audit)
+REM Needed to run the tests and linters (ruff, mypy, pytest, pip-audit)
 py -m pip install -r requirements-dev.txt
 ```
 
@@ -129,9 +135,13 @@ Open **http://127.0.0.1:8000** in your browser to reach the landing page and das
 
 ### Test
 
+Install `requirements-dev.txt` first (see Install), then:
+
 ```bash
 pytest -q
 ```
+
+Without `pysqlcipher3` the encrypted-database tests are skipped; CI installs it so they run.
 
 ---
 
@@ -263,6 +273,7 @@ Tax_Co-Pilot/
 │   │   ├── new_state.md
 │   │   └── tax_calculation_error.yml
 │   ├── PULL_REQUEST_TEMPLATE.md
+│   ├── dependabot.yml
 │   └── workflows/
 │       ├── ci.yml
 │       └── reuse.yml
@@ -379,6 +390,7 @@ Tax_Co-Pilot/
 ├── pyproject.toml
 ├── README.md
 ├── README.txt
+├── constraints.txt
 ├── requirements-dev.txt
 ├── requirements.txt
 ├── REUSE.toml
@@ -491,6 +503,7 @@ Tax_Co-Pilot/
     ├── test_encrypted_database.py
     ├── test_eitc.py
     ├── test_encryption.py
+    ├── test_encryption_fail_closed.py
     ├── test_engine_hardening.py
     ├── test_error_paths.py
     ├── test_federal_corrections.py
@@ -516,6 +529,7 @@ Tax_Co-Pilot/
     ├── test_parse_money.py
     ├── test_paste_import.py
     ├── test_route_coverage.py
+    ├── test_security_hardening.py
     ├── test_rule_pack_editor.py
     ├── test_rule_pack_routes.py
     ├── test_schedule_8812.py
