@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Authoring for Non-Coders — Design
 
 Date: 2026-07-03

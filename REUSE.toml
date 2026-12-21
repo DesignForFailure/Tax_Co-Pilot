@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Tax_Co-Pilot Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Licensing for files that cannot carry a comment, and for third-party material.
+# Everything else states its copyright and license in its own first lines.
+version = 1
+
+[[annotations]]
+# Owner-written files that carry only a license tag, or no tag at all (strict JSON, agent instruction file).
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+# Verbatim GNU AGPL v3 text, kept byte for byte. Copyright FSF; copying the license text is permitted.
+path = ["LICENSE", "**/LICENSE"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc."
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+# Attribution documents quote third-party copyright notices and license texts of runtime dependencies (not bundled).
+# Those notices belong to the dependencies named in the text; the files' own text is the project's.
+path = ["README.md", "**/README.md", "docs/NOTICE.md", "app/templates/pages/legal.html"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+# Prose in the file quotes an SPDX tag, which the reuse parser reads as an invalid expression of the file.
+# CLAUDE.md is an agent instruction file and is not edited; the license is the repository license.
+path = ["CLAUDE.md", "**/CLAUDE.md", "CHANGELOG.md", "**/CHANGELOG.md"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
