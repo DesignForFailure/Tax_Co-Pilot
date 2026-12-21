@@ -534,11 +534,11 @@ Tax_Co-Pilot/
 
 ## Legal & Acknowledgments
 
-Copyright (C) 2026 Tax_Co-Pilot Contributors.
+Copyright (C) 2026 Tax_Co-Pilot Contributors. "Tax_Co-Pilot Contributors" means DesignForFailure, who wrote and directs the project, and anyone whose contribution is recorded in the git history.
 
 Tax Co-Pilot is licensed under the **GNU Affero General Public License, version 3 or (at your option) any later version** (SPDX identifier `AGPL-3.0-or-later`). The full text is in [LICENSE](LICENSE) and [LICENSES/AGPL-3.0-or-later.txt](LICENSES/AGPL-3.0-or-later.txt). Each source file states its license in its own first lines; [REUSE.toml](REUSE.toml) supplies the copyright and license for files that cannot carry a comment (such as `.claude/settings.json`) and the copyright for files that carry only a license tag. Third-party attribution is in [docs/NOTICE.md](docs/NOTICE.md). Check compliance with `uvx reuse lint`.
 
-Versions published before this change keep the terms they were published under. `AGENTS.md` and the code snippets in `docs/superpowers/plans/` were published with the identifier `GPL-3.0-or-later` by mistake; the repository has been AGPL-3.0-or-later since 2026-02-16; copies obtained before that date (the repository briefly carried an MIT license file on 2026-02-15 and 2026-02-16) keep the terms they were published under. Those files are corrected from this version on, except the quoted before-text in `docs/superpowers/plans/2026-03-18-qa-remediation.md`.
+The repository has been licensed AGPL-3.0-or-later since 2026-02-16 (commit 351a4b9). Before that it had no license, except that an MIT license file was present on 2026-02-15 and 2026-02-16. By mistake, some files carried the identifier `GPL-3.0-or-later` instead: several source and test files between 2026-03-15 and 2026-07-02, `AGENTS.md` until this change, and code snippets in `docs/superpowers/plans/`. They are corrected from this version on, except the quoted before-text in `docs/superpowers/plans/2026-03-18-qa-remediation.md`. Copies obtained earlier keep the terms they were published under.
 
 ### Authors
 

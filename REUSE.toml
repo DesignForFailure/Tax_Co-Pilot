@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Tax_Co-Pilot Contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Licensing for files that cannot carry a comment, and for third-party material.
+# Licensing for files that cannot carry a comment, and copyright for files that carry only a license tag.
 # Everything else states its copyright and license in its own first lines.
 version = 1
 
@@ -9,14 +9,14 @@ version = 1
 # Owner-written areas only, so that a third-party file added elsewhere (vendored library, font, minified JS,
 # image, data file) fails `reuse lint` until it is annotated with its real holder and license.
 # Owner-written files that carry only a license tag, or no tag at all (strict JSON, agent instruction file).
-path = ["app/**", "tests/**", "scripts/**", "docs/**", ".github/**", ".agent_tools/**", ".claude/**", "rule_packs/**", "main.py", "*.md", "*.txt", "*.toml", "*.cff", "*.yaml", "*.cfg", ".gitignore", ".editorconfig", "run.sh", "run.bat"]
+path = ["app/*.py", "app/**/*.py", "app/templates/**", "app/static/css/main.css", "app/static/js/ai-assist.js", "app/static/js/compare.js", "app/static/js/constant-editor.js", "app/static/js/forms.js", "app/static/js/rule-editor.js", "app/static/js/submit-guard.js", "app/static/js/theme.js", "tests/**", "scripts/**", "docs/**", ".github/**", ".agent_tools/**", ".claude/**", "rule_packs/**", "main.py", "*.md", "*.txt", "*.toml", "*.cff", "*.yaml", "*.cfg", ".gitignore", ".editorconfig", "run.sh", "run.bat"]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
 # Verbatim GNU AGPL v3 text, kept byte for byte. Copyright FSF; copying the license text is permitted.
-path = ["LICENSE", "**/LICENSE"]
+path = ["LICENSE"]
 precedence = "closest"
 SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc."
 SPDX-License-Identifier = "AGPL-3.0-or-later"
@@ -24,7 +24,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 [[annotations]]
 # Attribution documents quote third-party copyright notices and license texts of runtime dependencies (not bundled).
 # Those notices belong to the dependencies named in the text; the files' own text is the project's.
-path = ["README.md", "**/README.md", "docs/NOTICE.md", "app/templates/pages/legal.html"]
+path = ["README.md", "docs/NOTICE.md", "app/templates/pages/legal.html"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
@@ -33,7 +33,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 # Prose in the file quotes an SPDX tag, which the reuse parser reads as an invalid expression of the file.
 # CLAUDE.md is an agent instruction file and is not edited; the license is the repository license.
 # qa-remediation.md quotes the old wrong identifier as historical before-text, which is not a license grant.
-path = ["CLAUDE.md", "**/CLAUDE.md", "CHANGELOG.md", "**/CHANGELOG.md", "docs/superpowers/plans/2026-03-18-qa-remediation.md"]
+path = ["CLAUDE.md", "CHANGELOG.md", "docs/superpowers/plans/2026-03-18-qa-remediation.md"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Tax_Co-Pilot Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
