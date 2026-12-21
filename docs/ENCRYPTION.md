@@ -153,7 +153,7 @@ export TAX_COPILOT_ENCRYPTION_PROVIDER=auto
 # Password source: "env" | "keyring" | "prompt" | "auto" (default: auto)
 export TAX_COPILOT_PASSWORD_SOURCE=auto
 
-# Key derivation iterations (default: 100000, minimum: 100000)
+# Key derivation iterations (default: 100000, minimum: 100000; currently inert, see Known Limitations)
 export TAX_COPILOT_KEY_ITERATIONS=100000
 ```
 
@@ -337,7 +337,7 @@ If you need an unencrypted backup:
 
 **Solutions:**
 1. Check that SQLCipher is installed and in use
-2. Increase `TAX_COPILOT_KEY_ITERATIONS` affects initial unlock time only
+2. `TAX_COPILOT_KEY_ITERATIONS` currently has no effect on SQLCipher unlock time (see Known Limitations)
 3. Consider hardware: SSD vs HDD makes significant difference
 
 ## Password Recovery
@@ -436,12 +436,11 @@ For issues or questions:
 
 ## Technical Details
 
-- **Encryption Algorithm**: AES-256-CBC (SQLCipher) or Fernet/AES-128-CBC (Python)
+- **Encryption Algorithm**: AES-256-CBC (SQLCipher); no Python-layer fallback is active
 - **Key Derivation**: PBKDF2-HMAC-SHA256
-- **Default Iterations**: 100,000 (configurable)
+- **Default Iterations**: 100,000 setting (see Known Limitations: the effective SQLCipher count is currently 256,000)
 - **Salt**: 16 bytes random (per database)
 - **SQLCipher Version**: 4.x
-- **Python Cryptography**: `cryptography` library (Fernet)
 - **Keyring Support**: `keyring` library (SecretService, Keychain, WinCred)
 
 ## Known Limitations (documented 2026-07 review)

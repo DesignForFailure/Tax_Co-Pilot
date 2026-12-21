@@ -47,7 +47,7 @@ ruff check . && mypy . && pytest
 
 - **`app/services/`** — Persistence, encryption, adapters. No tax/business logic.
   - `database.py` — SQLite with WAL mode. Stores ReturnRun as immutable JSON blobs. Uses `hybrid_factory` for row access.
-  - `encryption.py` — SQLCipher (primary) or Python Fernet (fallback). PBKDF2-HMAC-SHA256 key derivation.
+  - `encryption.py` — SQLCipher is the only runtime encryption backend (the Python-layer provider is disabled and raises). PBKDF2-HMAC-SHA256 key derivation.
   - `csv_import.py` — CSV parsing for W-2, 1099-INT, 1099-DIV, 1099-B.
   - `audit_export.py` — HTML and JSON audit export.
 

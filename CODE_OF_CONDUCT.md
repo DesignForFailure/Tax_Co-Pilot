@@ -18,7 +18,9 @@ We are committed to a respectful, inclusive, and harassment-free community for e
 
 ## Reporting
 
-To report a conduct concern, email: **conduct@tax-copilot.local**
+To report a conduct concern, use GitHub's private vulnerability reporting
+(<https://github.com/DesignForFailure/Tax_Co-Pilot/security/advisories/new>) and say that it is a
+conduct report, or contact the maintainer through the GitHub profile of the repository owner.
 
 Reports will be reviewed promptly and handled confidentially.
 

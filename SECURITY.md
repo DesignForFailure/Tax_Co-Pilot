@@ -7,7 +7,9 @@
 
 If you believe you have found a security vulnerability, please **do not** open a public issue.
 
-Instead, report privately by emailing: **security@tax-copilot.local**
+Instead, report privately through GitHub: open the repository's **Security** tab and choose
+**Report a vulnerability** (private vulnerability reporting,
+<https://github.com/DesignForFailure/Tax_Co-Pilot/security/advisories/new>).
 
 Please include:
 
@@ -29,7 +31,7 @@ This repository is a local-first tax modeling application. Potentially sensitive
 
 - Input/import handling
 - Data storage and export paths
-- Database encryption and key management (SQLCipher / Fernet; see `docs/ENCRYPTION.md`)
+- Database encryption and key management (SQLCipher only; the Python-layer fallback is disabled at runtime; see `docs/ENCRYPTION.md`)
 - Password handling and key derivation (PBKDF2-HMAC-SHA256)
 - Rule loading/parsing and execution pathways
 - Session management and CSRF protection
