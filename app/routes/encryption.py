@@ -25,6 +25,7 @@ from app.services.database import (
     verify_chain,
 )
 from app.services.encryption import (
+    SQLCIPHER_MISSING_MESSAGE,
     DatabaseState,
     PasswordValidationError,
     detect_encryption_state,
@@ -163,6 +164,14 @@ def unlock_submit(
         logger.warning("Database unlock failed: incorrect password or corrupted database")
         return RedirectResponse(
             url=f"/unlock?error={urllib.parse.quote_plus('Incorrect password or corrupted database')}",
+            status_code=303,
+        )
+    except ImportError:
+        # The fixed message tells the user what to install; a truncated
+        # exception string would cut it off mid-word.
+        logger.warning("Database unlock failed: pysqlcipher3 is not installed")
+        return RedirectResponse(
+            url=f"/unlock?error={urllib.parse.quote_plus(SQLCIPHER_MISSING_MESSAGE)}",
             status_code=303,
         )
     except Exception as exc:

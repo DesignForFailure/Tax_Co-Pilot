@@ -136,6 +136,13 @@ def rotate_key(old_password: str, new_password: str) -> None:
     logger.info("Key rotation succeeded")
 
 
+# Shown verbatim on /unlock and quoted in docs/ENCRYPTION.md; a test keeps the
+# two in step. It is a fixed string so no path or exception detail can leak.
+SQLCIPHER_MISSING_MESSAGE = (
+    "SQLCipher runtime support is required but pysqlcipher3 is not installed."
+)
+
+
 class DatabaseState(Enum):
     """Database encryption state."""
 
@@ -568,9 +575,7 @@ def get_encryption_provider(provider_type: str = "auto", kdf_iterations: int = 1
 
             return SQLCipherProvider(kdf_iterations)
         except ImportError:
-            raise ImportError(
-                "SQLCipher runtime support is required but pysqlcipher3 is not installed."
-            ) from None
+            raise ImportError(SQLCIPHER_MISSING_MESSAGE) from None
     else:
         raise ValueError(f"Unknown provider type: {provider_type}")
 

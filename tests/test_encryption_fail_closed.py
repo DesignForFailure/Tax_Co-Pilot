@@ -7,6 +7,8 @@ password was available; it must instead stay locked until /unlock migrates it.
 """
 
 import hashlib
+import html
+import re
 import sqlite3
 import sys
 from collections.abc import Iterator
@@ -20,7 +22,11 @@ from fastapi.testclient import TestClient
 import app.route_helpers.db_state as db_state_module
 import app.routes.import_export as import_export_module
 import app.services.database as db_module
-from app.services.encryption import DatabaseState, detect_encryption_state
+from app.services.encryption import (
+    SQLCIPHER_MISSING_MESSAGE,
+    DatabaseState,
+    detect_encryption_state,
+)
 from main import app
 
 
@@ -196,6 +202,22 @@ def test_unlock_without_sqlcipher_library_stays_locked_and_intact(
     assert resp.headers["location"].startswith("/unlock?error=")
     assert _digest(real_plaintext_db) == before
     assert db_state_module.database_locked() is True
+    # The user sees the whole instruction, not a 50-character stub.
+    shown = client.get(resp.headers["location"], follow_redirects=False)
+    assert " ".join(html.unescape(shown.text).split()).count(
+        SQLCIPHER_MISSING_MESSAGE
+    ) == 1
+    assert "Unlock failed" not in shown.text
     dash = client.get("/dashboard", follow_redirects=False)
     assert dash.status_code == 303
     assert dash.headers["location"] == "/unlock"
+
+
+def test_documented_no_sqlcipher_message_matches_displayed_message() -> None:
+    """docs/ENCRYPTION.md quotes the exact text /unlock shows."""
+    doc = (Path(__file__).resolve().parent.parent / "docs" / "ENCRYPTION.md").read_text(
+        encoding="utf-8"
+    )
+    flat = " ".join(re.sub(r"[`\"]", "", doc).split())
+    assert SQLCIPHER_MISSING_MESSAGE in flat
+    assert len(SQLCIPHER_MISSING_MESSAGE) > 50  # would have been cut by the old limit

@@ -115,6 +115,8 @@ py -m pip install -r requirements-dev.txt
 
 Tax Co-Pilot is run from a source checkout and is not published to PyPI: rule packs, templates, static files and `data/` are located relative to the checkout, so a wheel or sdist built from `pyproject.toml` is not self-contained.
 
+**No binary distribution yet.** Do not redistribute a wheel, installer or container image of Tax Co-Pilot: a built wheel does not run on its own (it lacks the rule packs, templates and static files), and a built package does not carry the full licence texts for every bundled component or the notices that SQLCipher, OpenSSL and `pysqlcipher3` would require. Source use from a checkout is the supported route.
+
 ### Run
 
 **macOS / Linux / WSL**

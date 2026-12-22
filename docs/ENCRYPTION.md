@@ -100,9 +100,9 @@ If you already have an unencrypted database:
    libraries listed below), or leave `TAX_COPILOT_ENCRYPTION_ENABLED` unset
    or `false`. With encryption enabled and `pysqlcipher3` missing, an
    existing plaintext database cannot be migrated, so the app **fails
-   closed**: every database page redirects to `/unlock`, `/unlock` reports
+   closed**: every database page redirects to `/unlock`, `/unlock` shows
    "SQLCipher runtime support is required but pysqlcipher3 is not
-   installed", and the database file is left untouched. Install SQLCipher
+   installed." (the full sentence), and the database file is left untouched. Install SQLCipher
    or set `TAX_COPILOT_ENCRYPTION_ENABLED=false` to regain access; no data
    is lost.
 

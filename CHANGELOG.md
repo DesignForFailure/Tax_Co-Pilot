@@ -20,6 +20,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Upgrade note for encryption users.** With `TAX_COPILOT_ENCRYPTION_ENABLED=true`, an existing plaintext database and `pysqlcipher3` not installed, the app now stays fully locked (previously it kept using the plaintext file). Install the `sqlcipher` extra before upgrading, or set `TAX_COPILOT_ENCRYPTION_ENABLED=false`. Documented in `docs/ENCRYPTION.md`.
 - `docs/ROADMAP_ARCHIVE_v1.md` no longer claims a Fernet fallback.
 - The fail-closed regression tests now also run against a real plaintext database file with no patched file-state detection, covering every database-backed route.
+- **`/unlock` shows the whole no-SQLCipher message.** With `pysqlcipher3` missing, the page used to cut the message to 50 characters (`...pysqlcip`); it now shows the full sentence quoted in `docs/ENCRYPTION.md`, and a test keeps the two identical. The README now says plainly why binary distribution is not supported yet.
 - `constraints.txt` refresh is documented (see `CONTRIBUTING.md`); Dependabot does not update it.
 
 ### Security
