@@ -104,36 +104,103 @@ def _hex_encode_key(password: str) -> str:
     return password.encode("utf-8").hex()
 
 
+# Seconds to wait for another connection's write lock, for the rekey and for
+# each verification read. A lock held longer makes rotation fail, never succeed.
+_ROTATE_LOCK_TIMEOUT_S = 10.0
+
+
+def _open_sqlcipher(path: Path, password: str) -> Any:
+    """Open the database with the cipher settings the app pins (no WAL/pragmas)."""
+    from pysqlcipher3 import dbapi2 as sqlcipher
+
+    conn = sqlcipher.connect(str(path), timeout=_ROTATE_LOCK_TIMEOUT_S, isolation_level=None)
+    try:
+        conn.execute(f"PRAGMA key = \"x'{_hex_encode_key(password)}'\"")
+        conn.execute("PRAGMA cipher_page_size = 4096")
+        conn.execute("PRAGMA cipher_compatibility = 4")
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _key_opens(path: Path, password: str) -> bool:
+    """True if a fresh connection with this key can read the database.
+
+    False only when SQLCipher rejects the key; any other failure (a lock, an
+    I/O error) propagates so it cannot be mistaken for a rejected key.
+    """
+    conn = _open_sqlcipher(path, password)
+    try:
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchall()
+        return True
+    except Exception as exc:
+        if "not a database" in str(exc).lower():
+            logger.debug("Key rejected by the database")
+            return False
+        raise
+    finally:
+        conn.close()
+
+
+def _verify_rotation(path: Path, old_password: str, new_password: str) -> None:
+    """Prove the rekey took effect: the new key opens the file and the old one does not."""
+    if not _key_opens(path, new_password):
+        if _key_opens(path, old_password):
+            # PRAGMA rekey returns without error when another connection holds
+            # a write lock past the timeout; nothing was re-encrypted.
+            raise DatabaseBusyError(
+                "Key rotation did not take effect: the database is locked by "
+                "another connection and is still under the old key."
+            )
+        raise DatabaseDamagedError("Neither the old nor the new key opens the database.")
+    if _key_opens(path, old_password):
+        raise RuntimeError("Key rotation did not take effect: the old key still opens the database.")
+
+
 def rotate_key(old_password: str, new_password: str) -> None:
     """Re-encrypt the database with a new password using SQLCipher PRAGMA rekey.
 
-    Requires SQLCipher. The database must already be encrypted.
+    Requires SQLCipher. The database must already be encrypted. All or nothing:
+    after the rekey a fresh connection must open the file with the new key and
+    the old key must be rejected, otherwise this raises and (best effort) puts
+    the old key back. Callers store or discard a key only after it returns.
     """
     try:
-        from pysqlcipher3 import dbapi2 as sqlcipher
+        from pysqlcipher3 import dbapi2 as sqlcipher  # noqa: F401
     except ImportError as e:
         raise ImportError("pysqlcipher3 is required for key rotation") from e
 
     from app.services.database import DB_PATH
 
     logger.info("Key rotation started (db=%s)", DB_PATH)
-    conn = sqlcipher.connect(str(DB_PATH), timeout=10.0, isolation_level=None)
+    conn = _open_sqlcipher(DB_PATH, old_password)
     try:
-        old_hex = _hex_encode_key(old_password)
-        conn.execute(f"PRAGMA key = \"x'{old_hex}'\"")
         # Verify old key works
         conn.execute("SELECT count(*) FROM sqlite_master")
-        # Rotate to new key
-        new_hex = _hex_encode_key(new_password)
-        conn.execute(f"PRAGMA rekey = \"x'{new_hex}'\"")
-        # Verify new key works
-        conn.execute("SELECT count(*) FROM sqlite_master")
+        try:
+            conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(new_password)}'\"")
+            _verify_rotation(DB_PATH, old_password, new_password)
+        except BaseException:
+            _restore_old_key(conn, DB_PATH, old_password)
+            raise
     except Exception:
         logger.error("Key rotation failed", exc_info=True)
         raise
     finally:
         conn.close()
     logger.info("Key rotation succeeded")
+
+
+def _restore_old_key(conn: Any, path: Path, old_password: str) -> None:
+    """After a failed rotation, make sure the old key is the one that opens the file."""
+    try:
+        if not _key_opens(path, old_password):
+            conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(old_password)}'\"")
+            if not _key_opens(path, old_password):
+                logger.critical("Key rotation failed and the old key could not be restored")
+    except Exception:
+        logger.critical("Key rotation failed and restoring the old key failed", exc_info=True)
 
 
 # Shown verbatim on /unlock and quoted in docs/ENCRYPTION.md; a test keeps the
@@ -154,6 +221,14 @@ _DB_UNREADABLE_MESSAGE = (
     "The database file is missing or cannot be read. Check that it exists and "
     "that this app may read and write it."
 )
+_DB_LOCKED_MESSAGE = (
+    "The database is locked by another program. Close any other program that "
+    "is using it and try again."
+)
+_DB_READONLY_MESSAGE = (
+    "The database cannot be written because the file or its folder is "
+    "read-only. Check the file and folder permissions."
+)
 _DB_DAMAGED_MESSAGE = (
     "The database file is damaged or is not a database. Restore from a "
     "backup; see the application log for details."
@@ -162,6 +237,11 @@ _COMPONENT_LOAD_FAILED_MESSAGE = (
     "A required component could not be loaded. See the application log for details."
 )
 _GENERIC_FAILURE_MESSAGE = "Unlock failed. See the application log for details."
+
+
+# SQLite/SQLCipher wording for a file that is not readable as a database (also
+# what a wrong key looks like); only these may be answered with "restore".
+_CORRUPTION_MARKERS = ("not a database", "malformed", "corrupt")
 
 
 class DatabaseStateError(RuntimeError):
@@ -176,7 +256,7 @@ class DatabaseStateError(RuntimeError):
 class DatabaseBusyError(DatabaseStateError):
     """The database is locked by another connection."""
 
-    public_message = "The database is busy (in use by another connection). Retry in a moment."
+    public_message = _DB_LOCKED_MESSAGE
 
 
 class DatabaseDamagedError(DatabaseStateError):
@@ -216,7 +296,18 @@ def describe_database_error(exc: BaseException) -> str:
     if isinstance(exc, OSError):
         return _DB_UNREADABLE_MESSAGE
     if any(c.__name__ == "DatabaseError" for c in type(exc).__mro__):
-        return _DB_DAMAGED_MESSAGE
+        # Classify lock, read-only and cannot-open BEFORE damage: advising a
+        # restore over a healthy database loses the entries made since the backup.
+        text = str(exc).lower()
+        if "locked" in text or "busy" in text:
+            return _DB_LOCKED_MESSAGE
+        if "readonly" in text or "read-only" in text or "read only" in text:
+            return _DB_READONLY_MESSAGE
+        if "unable to open" in text:
+            return _DB_UNREADABLE_MESSAGE
+        if any(m in text for m in _CORRUPTION_MARKERS):
+            return _DB_DAMAGED_MESSAGE
+        return _GENERIC_FAILURE_MESSAGE
     if isinstance(exc, ValueError):
         return _WRONG_PASSWORD_MESSAGE
     return _GENERIC_FAILURE_MESSAGE

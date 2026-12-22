@@ -321,9 +321,17 @@ If you need an unencrypted backup:
 
 Unlock and key-rotation errors on the page are fixed sentences, one per
 failure class: wrong password, database file missing or unreadable, database
-damaged, SQLCipher not installed, SQLCipher installed but failed to load (for
+locked by another program (close it and retry), database read-only (check the
+file and folder permissions), database damaged (the only class that advises
+restoring from a backup), SQLCipher not installed, SQLCipher installed but failed to load (for
 example a missing system library), and a general "see the log" message. The
 detail, including any path, is written to the application log only.
+
+Key rotation is all-or-nothing: after the rekey the app opens the file with a
+fresh connection, requires the new key to work and the old key to be
+rejected, and only then stores the new password. If another program holds a
+write lock past 10 seconds, or any step fails, rotation reports failure, the
+old password stays the valid one and the keyring is not touched.
 
 ### "Incorrect password or corrupted database"
 
