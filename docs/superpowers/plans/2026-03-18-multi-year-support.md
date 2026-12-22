@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Multi-Year Support Implementation Plan
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -718,7 +719,7 @@ Replace with dynamic discovery and caching.
 Create `tests/test_multi_year.py`:
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for Milestone 9: Multi-Year Support.
 
 Covers: dynamic rule pack loading, 2023 federal calculations,

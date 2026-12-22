@@ -5,7 +5,7 @@
 
 Thanks for helping improve Tax_Co-Pilot. This project emphasizes deterministic behavior, transparency, and reproducibility.
 
-This project is licensed under the **GNU AGPL v3**. By contributing, you agree that your contributions will be licensed under the same terms. All new source files should include the AGPL v3 license header.
+This project is licensed under the **GNU AGPL v3 or (at your option) any later version** (AGPL-3.0-or-later). By contributing, you agree that your contributions will be licensed under the same terms. All new source files should include the AGPL v3 license header; see the licensing rule in `.agent_tools/01_style_guide.md`.
 
 ## Local development setup
 

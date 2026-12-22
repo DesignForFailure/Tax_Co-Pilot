@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Data Management & Developer Experience Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -364,7 +365,7 @@ git commit -m "feat(m11): add database backup and restore routes"
 Uses the established sync `TestClient` pattern from `test_milestone6_routes.py` — not async.
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for data management features: export/import, backup, annotations."""
 
 import json
@@ -505,7 +506,7 @@ git commit -m "test(m11): add data management route tests"
 
 ```python
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Validate a Tax Co-Pilot rule pack directory.
 
 Usage:

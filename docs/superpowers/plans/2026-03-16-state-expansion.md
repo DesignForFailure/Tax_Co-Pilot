@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # State Expansion Implementation Plan
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -28,7 +29,7 @@ Create `tests/test_state_expansion.py` with tests that verify:
 5. Withholding is correctly attributed per-state
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """State expansion tests — generalized engine + multi-state support."""
 
 from __future__ import annotations

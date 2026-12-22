@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Forms Support Implementation Plan
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -44,7 +45,7 @@
 Create `tests/test_forms.py`:
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for Milestone 3: Forms Support.
 
 Covers: form_line on TraceNode, form data models, form mapper,
@@ -299,7 +300,7 @@ Expected: FAIL — module `app.models.forms` not found
 - [ ] **Step 3: Create `app/models/forms.py`**
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """IRS form data models for mapping engine outputs to form-oriented views.
 
 Each model represents an IRS form with fields named by line number.
@@ -752,7 +753,7 @@ Expected: FAIL — `form_mapper` module not found
 - [ ] **Step 3: Create `app/services/form_mapper.py`**
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Map ReturnRun trace data to IRS form-oriented models.
 
 Reads the form_line annotation on each TraceNode and populates

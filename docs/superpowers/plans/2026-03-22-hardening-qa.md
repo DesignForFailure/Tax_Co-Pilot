@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Hardening, QA & Auditability Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -574,7 +575,7 @@ git commit -m "fix: cap tags/notes length, sanitize filenames, fix export fallba
 - [ ] **Step 1: Create the test file**
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Route coverage tests for previously untested endpoints."""
 
 import pytest
@@ -732,7 +733,7 @@ git commit -m "test: add route coverage for dashboard, runs, legal, unlock, head
 - [ ] **Step 1: Create the test file**
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for error handling paths: bad input, missing files, CSRF edge cases."""
 
 import json
@@ -917,7 +918,7 @@ git commit -m "test: add error path coverage for import, CSRF, validation, resto
 - [ ] **Step 1: Create the test file**
 
 ```python
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Unit tests for _parse_money monetary input boundary."""
 
 from decimal import Decimal

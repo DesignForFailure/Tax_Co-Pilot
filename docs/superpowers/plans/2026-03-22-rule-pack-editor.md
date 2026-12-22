@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Rule Pack Editor Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -145,7 +146,7 @@ This task creates the service layer with path resolution, listing, loading, vali
 
 ```python
 # tests/test_rule_pack_editor.py
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for rule pack editor service."""
 
 from __future__ import annotations
@@ -313,7 +314,7 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'app.services.rule_pack
 
 ```python
 # app/services/rule_pack_editor.py
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Rule pack editor service — CRUD operations for rule packs.
 
 All file I/O for rule pack management goes through this module.
@@ -997,7 +998,7 @@ This task adds the main pack management routes and templates.
 
 ```python
 # tests/test_rule_pack_routes.py
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Route integration tests for rule pack editor."""
 
 from __future__ import annotations

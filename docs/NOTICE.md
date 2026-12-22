@@ -4,7 +4,7 @@
 > **[← Back to README](../README.md)** | [Encryption](ENCRYPTION.md) · [Rule Pack Authoring](RULE_PACK_AUTHORING.md) · [State Authoring](STATE_AUTHORING_GUIDE.md) · [Export Control](EXPORT_CONTROL.md) · [Disclaimer](DISCLAIMER.md) · **Notice**
 
 **Tax_Co-Pilot**
-Copyright (C) 2026 Tax Co-Pilot Contributors
+Copyright (C) 2026 Tax_Co-Pilot Contributors
 
 This product is licensed under the GNU Affero General Public License v3.0 or
 later (AGPL-3.0-or-later). See the [LICENSE](../LICENSE) file for the full
