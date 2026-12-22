@@ -215,7 +215,13 @@ def rotate_key(old_password: str, new_password: str) -> None:
     conn = _open_sqlcipher(DB_PATH, old_password)
     try:
         # Verify old key works
-        conn.execute("SELECT count(*) FROM sqlite_master")
+        try:
+            conn.execute("SELECT count(*) FROM sqlite_master")
+        except Exception as exc:
+            logger.warning("Saved key refused at the start of rotation (%s)", type(exc).__name__)
+            if "not a database" in str(exc).lower():
+                _explain_refused_current_key(DB_PATH, new_password, exc)
+            raise
         rekey_error: BaseException | None = None
         try:
             conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(new_password)}'\"")
@@ -225,12 +231,37 @@ def rotate_key(old_password: str, new_password: str) -> None:
     except Exception as exc:
         if isinstance(exc, RotationIndeterminateError):
             logger.critical("Key rotation outcome could not be proven")
+        elif isinstance(exc, (PasswordAlreadyInUseError, CurrentPasswordRefusedError)):
+            logger.warning("Key rotation not started: the current password is refused")
         else:
             logger.error("Key rotation failed", exc_info=True)
         raise
     finally:
         conn.close()
     logger.info("Key rotation succeeded")
+
+
+def _explain_refused_current_key(path: Path, new_password: str, cause: Exception) -> None:
+    """Always raises: the saved key was refused before any rekey was tried.
+
+    A file that is on the new key (after an unproven rotation) looks the same
+    as a damaged one, so nothing here may advise a restore. The new password
+    is tried; nothing is written and no key is stored.
+    """
+    try:
+        new_opens = _key_opens(path, new_password)
+    except Exception as probe_exc:
+        logger.warning("New-key probe failed (%s)", type(probe_exc).__name__)
+        raise RotationIndeterminateError(
+            "The current password is refused and the new one could not be checked."
+        ) from cause
+    if new_opens:
+        raise PasswordAlreadyInUseError(
+            "The database already opens with the new password."
+        ) from cause
+    raise CurrentPasswordRefusedError(
+        "The current password is refused and the new one does not open the database."
+    ) from cause
 
 
 def _settle_rotation(
@@ -297,6 +328,22 @@ _DB_READONLY_MESSAGE = (
     "The database cannot be written because the file or its folder is "
     "read-only. Check the file and folder permissions."
 )
+_DB_KEY_OR_DAMAGED_MESSAGE = (
+    "The database could not be opened with this password. Either it is not the "
+    "password the file uses (try your other password at /unlock first), or the "
+    "file is damaged. Only if no password you have used opens it, restore from "
+    "a backup; see the application log for details."
+)
+PASSWORD_ALREADY_IN_USE_MESSAGE = (
+    "The database already opens with the new password you entered, so nothing "
+    "was changed. Unlock with that password at /unlock; the application stores "
+    "it only after it opens the database."
+)
+CURRENT_PASSWORD_REFUSED_MESSAGE = (
+    "The current password no longer opens the database, and the new one does "
+    "not open it either. Nothing was changed. Try your other passwords at "
+    "/unlock; do not rotate the key again until one of them opens the database."
+)
 _DB_DAMAGED_MESSAGE = (
     "The database file is damaged or is not a database. Restore from a "
     "backup; see the application log for details."
@@ -337,6 +384,18 @@ class RotationIndeterminateError(DatabaseStateError):
     """After a rekey neither key could be proven to be the one that opens the file."""
 
     public_message = ROTATION_INDETERMINATE_MESSAGE
+
+
+class PasswordAlreadyInUseError(DatabaseStateError):
+    """The saved key is refused but the new one opens the file (earlier unproven rotation)."""
+
+    public_message = PASSWORD_ALREADY_IN_USE_MESSAGE
+
+
+class CurrentPasswordRefusedError(DatabaseStateError):
+    """The saved key is refused and the new one does not open the file either."""
+
+    public_message = CURRENT_PASSWORD_REFUSED_MESSAGE
 
 
 class DatabaseDamagedError(DatabaseStateError):
@@ -385,6 +444,9 @@ def describe_database_error(exc: BaseException) -> str:
             return _DB_READONLY_MESSAGE
         if "unable to open" in text:
             return _DB_UNREADABLE_MESSAGE
+        if "not a database" in text:
+            # A wrong key looks exactly like this; do not lead with a restore.
+            return _DB_KEY_OR_DAMAGED_MESSAGE
         if any(m in text for m in _CORRUPTION_MARKERS):
             return _DB_DAMAGED_MESSAGE
         return _GENERIC_FAILURE_MESSAGE
@@ -724,7 +786,8 @@ class SQLCipherProvider(EncryptionProvider):
                     logger.debug("Closing failed encrypted connection raised", exc_info=True)
             raise ValueError(
                 f"Failed to open encrypted database. "
-                f"Password may be incorrect or database corrupted: {e}"
+                f"Password may be incorrect or database corrupted: {e}. "
+                "If you changed the password recently, try your other password at /unlock."
             ) from e
 
     def detect_state(self, db_path: Path) -> DatabaseState:

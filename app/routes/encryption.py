@@ -25,7 +25,9 @@ from app.services.database import (
     verify_chain,
 )
 from app.services.encryption import (
+    CurrentPasswordRefusedError,
     DatabaseState,
+    PasswordAlreadyInUseError,
     PasswordValidationError,
     RotationIndeterminateError,
     describe_database_error,
@@ -239,6 +241,14 @@ async def rotate_key_submit(request: Request) -> RedirectResponse:
         logger.warning("Key rotation rejected: %s", exc)
         return RedirectResponse(
             url=f"/rotate-key?error={urllib.parse.quote_plus(str(exc))}",
+            status_code=303,
+        )
+    except (PasswordAlreadyInUseError, CurrentPasswordRefusedError) as exc:
+        # The saved key is refused before any rekey: nothing changed and nothing
+        # is stored; only an unlock with a password that opens the file stores it.
+        logger.warning("Key rotation refused: the current password does not open the database")
+        return RedirectResponse(
+            url=f"/rotate-key?error={urllib.parse.quote_plus(describe_database_error(exc))}",
             status_code=303,
         )
     except RotationIndeterminateError as exc:

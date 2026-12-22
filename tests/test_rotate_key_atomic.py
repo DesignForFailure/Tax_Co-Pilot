@@ -249,8 +249,19 @@ def test_real_cannot_open_error_is_not_damaged(tmp_path: Path) -> None:
     assert describe_database_error(exc) == enc._DB_UNREADABLE_MESSAGE
 
 
-def test_real_corruption_error_still_says_restore(tmp_path: Path) -> None:
+def test_real_not_a_database_error_says_both_and_tries_other_password_first(
+    tmp_path: Path,
+) -> None:
+    """SQLCipher words a wrong key and a damaged file alike; say both, restore last."""
     exc = _not_a_database_error(tmp_path)
+    text = describe_database_error(exc)
+    assert text == enc._DB_KEY_OR_DAMAGED_MESSAGE
+    assert "other password" in text and "damaged" in text
+    assert text.index("other password") < text.lower().index("restore")
+
+
+def test_malformed_database_still_says_restore() -> None:
+    exc = sqlcipher.DatabaseError("database disk image is malformed")
     assert describe_database_error(exc) == enc._DB_DAMAGED_MESSAGE
 
 

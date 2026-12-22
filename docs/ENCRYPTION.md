@@ -322,8 +322,11 @@ If you need an unencrypted backup:
 Unlock and key-rotation errors on the page are fixed sentences, one per
 failure class: wrong password, database file missing or unreadable, database
 locked by another program (close it and retry), database read-only (check the
-file and folder permissions), database damaged (the only class that advises
-restoring from a backup), SQLCipher not installed, SQLCipher installed but failed to load (for
+file and folder permissions), database damaged (a file with a plain SQLite header that cannot be read, or
+one reported as malformed, advises restoring from a backup), a file that
+SQLCipher reports as "not a database" (a wrong password looks the same, so the
+sentence names both and says to try your other password first, and to restore
+only if no password you have used opens it), SQLCipher not installed, SQLCipher installed but failed to load (for
 example a missing system library), and a general "see the log" message. The
 detail, including any path, is written to the application log only.
 
@@ -331,7 +334,8 @@ Key rotation is all-or-nothing: after the rekey the app opens the file with a
 fresh connection, requires the new key to work and the old key to be
 rejected, and only then stores the new password. If another program holds a
 write lock past 10 seconds, or any step fails, rotation reports failure, the
-old password stays the valid one and the keyring is not touched.
+old password stays the valid one and the keyring is not touched, unless the
+outcome is unproven (below), in which case the file may be under either key.
 
 If the check itself cannot be completed (a lock or an I/O error while opening
 the file with either key, or neither or both keys opening it), the app puts
@@ -339,7 +343,19 @@ the old key back through its open connection and checks again a few times. If
 that still proves nothing, `/rotate-key` says the rotation may or may not have
 taken effect. The app keeps the old password for now and does not overwrite the
 saved one. Try unlocking with the old password and then with the new one, and
-do not rotate again until one of them opens the database.
+do not rotate again until one of them opens the database. While the app
+tries to prove the outcome, the server answers no other request: this can last
+up to about 100 seconds in the worst case (the blocking work runs on the event
+loop), and nothing changes while it waits.
+
+If you rotate again anyway, and the saved password is refused at the start,
+`/rotate-key` does not advise a restore. When the new password you typed opens
+the file, it says the database already uses that password and to unlock with
+it at `/unlock`; nothing is changed or stored, and `/unlock` stores the
+password only after it has opened the file. When neither password opens the
+file, it says so and points to `/unlock` with your other passwords. Restoring a
+backup replaces the file and keeps no copy of the newer one, so try every
+password you have used before you restore.
 
 ### "Incorrect password or corrupted database"
 

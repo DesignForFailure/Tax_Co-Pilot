@@ -85,7 +85,7 @@ CASES: list[tuple[str, BaseException, str]] = [
     ("wrong-password", ValueError(LEAKY), "Incorrect password or corrupted database"),
     ("missing-file", FileNotFoundError(2, LEAKY), "missing or cannot be read"),
     ("unreadable", PermissionError(13, LEAKY), "missing or cannot be read"),
-    ("damaged", _sqlite_db_error(), "damaged or is not a database"),
+    ("damaged", _sqlite_db_error(), "could not be opened with this password"),
     ("lib-missing", _module_not_found(), SQLCIPHER_MISSING_MESSAGE),
     ("lib-load-failed", _load_failed(), SQLCIPHER_LOAD_FAILED_MESSAGE),
     ("other-import", _other_import(), "A required component could not be loaded"),
