@@ -10,6 +10,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Corrected
+- **Correction to the 1.0.0 entry below.** That entry describes the release as "verified by 695 tests with every tax parameter source-checked". The repository does not record a source for each figure: the rule-pack manifests have no source or citation field, and source comments appear only in some rule-pack files (for example the 2025 federal pack and the Georgia packs), not for every figure. The 1.0.0 entry is left unchanged as history. Please check the figures that matter to you against the official sources for that tax year (IRS Revenue Procedures, form instructions and publications, and each state's revenue department), as described under "Rule Pack Sources" in `README.md`. This line says what the repository records; it does not say any figure is wrong. No rule-pack file or checksum changed.
+
 ### Fixed
 - **Encryption at rest no longer fails open.** With encryption enabled, an existing plaintext database and no password from the environment or keyring, the app used to keep serving and writing the plaintext file (only a log warning). That state now counts as locked: pages redirect to `/unlock`, which migrates the file to encrypted, and `/backup` refuses to hand out the plaintext file. Regression tests in `tests/test_encryption_fail_closed.py`.
 - **Documentation described a Fernet fallback encryption that does not exist.** `docs/EXPORT_CONTROL.md` (including the notification template), `docs/ENCRYPTION.md`, `SECURITY.md` and `CLAUDE.md` now say SQLCipher is the only runtime backend. `TAX_COPILOT_KEY_ITERATIONS` is documented as currently inert, matching the existing known-limitation note.
