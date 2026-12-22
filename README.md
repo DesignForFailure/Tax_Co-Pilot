@@ -341,6 +341,7 @@ Tax_Co-Pilot/
 │           ├── forms_view.html
 │           ├── home.html
 │           ├── import_csv.html
+│           ├── _legal_transitive.html
 │           ├── legal.html
 │           ├── rotate_key.html
 │           ├── rule_editor.html
@@ -482,6 +483,7 @@ Tax_Co-Pilot/
 ├── run.bat
 ├── run.sh
 ├── scripts/
+│   ├── gen_legal_packages.py
 │   └── validate_rule_pack.py
 ├── SECURITY.md
 └── tests/
@@ -515,6 +517,7 @@ Tax_Co-Pilot/
     ├── test_golden_m1.py
     ├── test_hash_versioning.py
     ├── test_itemized_credits.py
+    ├── test_legal_notice.py
     ├── test_logging.py
     ├── test_ltcg_rates.py
     ├── test_matrix_lookup.py
@@ -543,6 +546,7 @@ Tax_Co-Pilot/
     ├── test_state_dependents.py
     ├── test_state_expansion.py
     ├── test_state_pa_il_nc.py
+    ├── test_unlock_page.py
     └── test_web_hardening.py
 ```
 

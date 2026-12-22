@@ -43,14 +43,31 @@ def _templates(request: Request) -> Jinja2Templates:
     return cast(Jinja2Templates, request.app.state.templates)
 
 
+def _is_setting_password(db_state: DatabaseState) -> bool:
+    """True when /unlock chooses a NEW password instead of opening an encrypted file.
+
+    That is the case when encryption is enabled and the database is either
+    missing (bootstrap) or still plaintext (migration).
+    """
+    return encryption_config.enabled and db_state in (
+        DatabaseState.NONE,
+        DatabaseState.UNENCRYPTED,
+    )
+
+
 @router.get("/unlock", response_class=HTMLResponse)
 def unlock_form(request: Request, error: str | None = None) -> HTMLResponse:
-    """Show the password-unlock form for encrypted databases."""
+    """Show the password form: unlock an encrypted database or set a new password."""
     csrf = get_csrf_token(request)
+    try:
+        setting = _is_setting_password(detect_encryption_state(DB_PATH))
+    except RuntimeError:
+        setting = False  # busy database: show the plain unlock form
+    plaintext_db = setting and DB_PATH.exists()
     response = _templates(request).TemplateResponse(
         request,
         "pages/unlock.html",
-        {"csrf": csrf, "error": error},
+        {"csrf": csrf, "error": error, "setting": setting, "plaintext_db": plaintext_db},
     )
     response.set_cookie("csrf", csrf, httponly=True, samesite="strict")
     return response
@@ -60,9 +77,10 @@ def unlock_form(request: Request, error: str | None = None) -> HTMLResponse:
 def unlock_submit(
     request: Request,
     password: str = Form(""),
+    confirm_password: str = Form(""),
     csrf_token: str = Form(""),
 ) -> RedirectResponse:
-    """Handle password unlock submission."""
+    """Handle password unlock submission (or choosing a new password)."""
     verify_csrf(request, csrf_token)
 
     if not password:
@@ -78,6 +96,14 @@ def unlock_submit(
         if db_state == DatabaseState.ENCRYPTED_PYTHON:
             return RedirectResponse(
                 url="/unlock?error=Python-layer+encryption+is+unsupported;+use+SQLCipher",
+                status_code=303,
+            )
+        if _is_setting_password(db_state) and not secrets.compare_digest(
+            password.encode("utf-8"), confirm_password.encode("utf-8")
+        ):
+            # A typo here would encrypt the data under a password nobody knows.
+            return RedirectResponse(
+                url=f"/unlock?error={urllib.parse.quote_plus('Passwords do not match')}",
                 status_code=303,
             )
         if db_state == DatabaseState.NONE and encryption_config.enabled:

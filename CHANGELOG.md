@@ -14,7 +14,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Encryption at rest no longer fails open.** With encryption enabled, an existing plaintext database and no password from the environment or keyring, the app used to keep serving and writing the plaintext file (only a log warning). That state now counts as locked: pages redirect to `/unlock`, which migrates the file to encrypted, and `/backup` refuses to hand out the plaintext file. Regression tests in `tests/test_encryption_fail_closed.py`.
 - **Documentation described a Fernet fallback encryption that does not exist.** `docs/EXPORT_CONTROL.md` (including the notification template), `docs/ENCRYPTION.md`, `SECURITY.md` and `CLAUDE.md` now say SQLCipher is the only runtime backend. `TAX_COPILOT_KEY_ITERATIONS` is documented as currently inert, matching the existing known-limitation note.
 - **Unreachable security contacts.** `SECURITY.md` and `CODE_OF_CONDUCT.md` pointed at `.local` mailboxes; they now point to GitHub private vulnerability reporting.
-- Third-party notice (`docs/NOTICE.md`, in-app legal page) lists the 15 resolved runtime packages it omitted. Declared floor `fastapi>=0.109.1` (older releases return HTTP 400 on every page with the template call signature the app uses).
+- Third-party notice: `docs/NOTICE.md` now lists the 15 resolved runtime packages it omitted, and the in-app legal page lists the same packages. The legal page table is generated from NOTICE.md section 12 (`scripts/gen_legal_packages.py`) and `tests/test_legal_notice.py` fails if the two disagree. Declared floor `fastapi>=0.109.1` (older releases return HTTP 400 on every page with the template call signature the app uses).
+
+- **Unlock page says what it is doing.** With encryption enabled and a plaintext or missing database, `/unlock` now says it is setting a new password and requires a confirmation field (a mismatch changes nothing); it no longer claims it detected an encrypted database.
+- **Upgrade note for encryption users.** With `TAX_COPILOT_ENCRYPTION_ENABLED=true`, an existing plaintext database and `pysqlcipher3` not installed, the app now stays fully locked (previously it kept using the plaintext file). Install the `sqlcipher` extra before upgrading, or set `TAX_COPILOT_ENCRYPTION_ENABLED=false`. Documented in `docs/ENCRYPTION.md`.
+- `docs/ROADMAP_ARCHIVE_v1.md` no longer claims a Fernet fallback.
+- The fail-closed regression tests now also run against a real plaintext database file with no patched file-state detection, covering every database-backed route.
+- `constraints.txt` refresh is documented (see `CONTRIBUTING.md`); Dependabot does not update it.
 
 ### Security
 - `/docs`, `/redoc` and `/openapi.json` are disabled (they referenced CDN assets blocked by the CSP and exposed the route map).

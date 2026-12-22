@@ -162,6 +162,33 @@ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</div>
     <hr>
 
     <div class="mb-4">
+        <h3>Transitive Runtime Packages</h3>
+        <p class="text-sm text-dim">
+            Packages installed as dependencies of the libraries above (the resolved set of
+            a clean install on Linux). Nothing here is redistributed by this project. This
+            table is generated from <code>docs/NOTICE.md</code>, section 12. Packages
+            marked &ldquo;See the installed package&rsquo;s license file&rdquo; carry their
+            own copyright notice in the installed distribution.
+        </p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>License</th>
+                        <th>Copyright / source of notice</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% include "pages/_legal_transitive.html" %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <hr>
+
+    <div class="mb-4">
         <h3>Encryption Notice</h3>
         <p class="text-sm text-dim">
             This software includes cryptographic functionality and uses AES-256
