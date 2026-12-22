@@ -78,7 +78,7 @@ SQLCipher is built on top of SQLite, which is in the **public domain**.
 
 ## 2. Encryption Engine — OpenSSL
 
-OpenSSL is used transitively via the `cryptography` Python package.
+OpenSSL is linked by SQLCipher and is also bundled in the `cryptography` Python wheel, which `keyring` installs on Linux (through SecretStorage).
 
 ```
 Copyright 1995-2024 The OpenSSL Project Authors. All Rights Reserved.
@@ -219,6 +219,9 @@ Copyright (c) 2004-2007 Gerhard Haring
 
 ## 10. Cryptography Library
 
+Not a direct dependency. It is installed on Linux as a dependency of
+`keyring` (through SecretStorage) and is not imported by this application.
+
 ```
 Copyright (c) Individual contributors.
 All rights reserved.
@@ -244,13 +247,35 @@ Copyright Jason R. Coombs
 ## 12. Transitive Dependencies
 
 The following packages are pulled in as transitive dependencies of the above
-libraries:
+libraries (resolved set of a clean `pip install -r requirements.txt` on
+Linux, Python 3.12, December 2026). Copyright lines are given where they were
+checked against the package's own license file; otherwise see the license
+file shipped inside the installed package. Nothing here is redistributed by
+this repository: users install these packages themselves.
 
-| Package   | License       | Copyright                                    |
-|-----------|---------------|----------------------------------------------|
-| anyio     | MIT           | Copyright (c) 2018 Alex Gronholm             |
-| click     | BSD-3-Clause  | Copyright 2014 Pallets                       |
-| h11       | MIT           | Copyright (c) 2016 Nathaniel J. Smith et al. |
+| Package            | License                      | Copyright / source of notice                     |
+|--------------------|------------------------------|--------------------------------------------------|
+| anyio              | MIT                          | Copyright (c) 2018 Alex Gronholm                 |
+| click              | BSD-3-Clause                 | Copyright 2014 Pallets                           |
+| h11                | MIT                          | Copyright (c) 2016 Nathaniel J. Smith et al.     |
+| annotated-doc      | MIT                          | See the installed package's license file         |
+| annotated-types    | MIT                          | See the installed package's license file         |
+| cffi               | MIT-0                        | See the installed package's license file         |
+| idna               | BSD-3-Clause                 | See the installed package's license file         |
+| jaraco.classes     | MIT                          | See the installed package's license file         |
+| jaraco.context     | MIT                          | See the installed package's license file         |
+| jaraco.functools   | MIT                          | See the installed package's license file         |
+| jeepney            | MIT                          | See the installed package's license file         |
+| more-itertools     | MIT                          | See the installed package's license file         |
+| opentelemetry-api  | Apache-2.0                   | See the installed package's license file         |
+| pycparser          | BSD-3-Clause                 | See the installed package's license file         |
+| pydantic-core      | MIT                          | See the installed package's license file         |
+| SecretStorage      | BSD-3-Clause                 | See the installed package's license file         |
+| typing-extensions  | PSF-2.0                      | See the installed package's license file         |
+| typing-inspection  | MIT                          | See the installed package's license file         |
+
+Linux-only packages: cryptography, cffi, pycparser, SecretStorage and jeepney
+(keyring's Secret Service backend). Other platforms resolve a different set.
 
 ---
 
@@ -261,11 +286,13 @@ with the project's AGPL-3.0-or-later license:
 
 | License (SPDX)             | AGPL-3.0 Compatible | Packages                                                     |
 |----------------------------|----------------------|--------------------------------------------------------------|
-| MIT                        | Yes                  | FastAPI, Pydantic, PyYAML, keyring, anyio, h11               |
-| BSD-3-Clause               | Yes                  | Uvicorn, Starlette, Jinja2, MarkupSafe, Click, SQLCipher     |
-| Apache-2.0                 | Yes                  | python-multipart, OpenSSL 3.x                                |
+| MIT                        | Yes                  | FastAPI, Pydantic, PyYAML, keyring, anyio, h11 and others in section 12 |
+| BSD-3-Clause               | Yes                  | Uvicorn, Starlette, Jinja2, MarkupSafe, Click, SQLCipher, idna, pycparser, SecretStorage |
+| Apache-2.0                 | Yes                  | python-multipart, opentelemetry-api, OpenSSL 3.x             |
 | Apache-2.0 OR BSD-3-Clause | Yes                  | cryptography                                                 |
 | zlib/libpng                | Yes                  | pysqlcipher3                                                 |
+| MIT-0                      | Yes                  | cffi (Linux)                                                 |
+| PSF-2.0                    | Yes                  | typing-extensions                                            |
 | Public Domain              | Yes                  | SQLite                                                       |
 
 **No license incompatibilities were found.**

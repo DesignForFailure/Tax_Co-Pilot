@@ -14,14 +14,16 @@ export control regulations in various jurisdictions.
 |----------------------|-------------------------------------|-----------|
 | AES-256-CBC          | Database encryption at rest         | 256-bit   |
 | PBKDF2-HMAC-SHA256   | Key derivation from user password   | N/A       |
-| Fernet (AES-128-CBC) | Fallback field-level encryption     | 128-bit   |
 
 ### Implementation
 
 - **Primary:** SQLCipher (C library) provides transparent AES-256 encryption of
   the SQLite database at the page level.
-- **Fallback:** The Python `cryptography` library provides Fernet-based
-  field-level encryption when SQLCipher is unavailable.
+- **No fallback:** The code contains a Python-layer provider stub that derives a
+  key with PBKDF2 from the Python standard library; its runtime
+  encryption path is disabled and raises an error. No Fernet or other
+  field-level encryption is performed. If SQLCipher is not installed, the
+  database stays unencrypted.
 - **Key derivation:** PBKDF2-HMAC-SHA256 with a minimum of 100,000 iterations
   and a 16-byte random salt per database.
 
@@ -76,7 +78,6 @@ License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
 Cryptographic Functionality:
 - AES-256-CBC database encryption via SQLCipher
-- AES-128-CBC field-level encryption via Python Fernet
 - PBKDF2-HMAC-SHA256 key derivation (100,000+ iterations)
 
 Purpose: Local-first personal tax data storage with optional

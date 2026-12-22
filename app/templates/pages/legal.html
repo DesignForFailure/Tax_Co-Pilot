@@ -76,13 +76,14 @@ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</div>
     <div class="mb-4">
         <h3>Cryptography &amp; OpenSSL</h3>
         <p class="text-sm text-dim">
-            This application uses the
-            <a href="https://github.com/pyca/cryptography"
-               target="_blank" rel="noopener noreferrer">cryptography</a>
-            library (Apache-2.0 OR BSD-3-Clause) which includes
+            SQLCipher uses
             <a href="https://www.openssl.org/"
                target="_blank" rel="noopener noreferrer">OpenSSL</a>
-            (Apache-2.0).
+            (Apache-2.0). On Linux, the keyring library also installs the
+            <a href="https://github.com/pyca/cryptography"
+               target="_blank" rel="noopener noreferrer">cryptography</a>
+            package (Apache-2.0 OR BSD-3-Clause), which bundles OpenSSL; this
+            application does not call it directly.
         </p>
         <p class="text-sm text-dim u-mt-6">
             Copyright 1995-2024 The OpenSSL Project Authors. All Rights Reserved.
@@ -153,6 +154,33 @@ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</div>
                         <td>MIT</td>
                         <td>&copy; Jason R. Coombs</td>
                     </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <hr>
+
+    <div class="mb-4">
+        <h3>Transitive Runtime Packages</h3>
+        <p class="text-sm text-dim">
+            Packages installed as dependencies of the libraries above (the resolved set of
+            a clean install on Linux). Nothing here is redistributed by this project. This
+            table is generated from <code>docs/NOTICE.md</code>, section 12. Packages
+            marked &ldquo;See the installed package&rsquo;s license file&rdquo; carry their
+            own copyright notice in the installed distribution.
+        </p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>License</th>
+                        <th>Copyright / source of notice</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% include "pages/_legal_transitive.html" %}
                 </tbody>
             </table>
         </div>

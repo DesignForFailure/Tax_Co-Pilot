@@ -74,6 +74,22 @@ Current CI behavior:
 - Runs `pip-audit` as a blocking quality gate.
 - Uploads `test-results/` artifacts (JUnit + coverage when enabled).
 
+### Refreshing `constraints.txt`
+
+`constraints.txt` is the dependency set CI tests against (CI passes it with `-c`).
+No requirements file references it, so Dependabot does not update it: Dependabot's
+`pip` entry only proposes bumps to the declared floors in `pyproject.toml`. Refresh
+the file by hand when merging such a bump, and at least once per release, with the
+command in its header:
+
+```bash
+uv pip compile pyproject.toml --extra dev --extra test --extra sqlcipher --universal --python-version 3.11 -o constraints.txt
+```
+
+Then run the full suite. End users who install without `-c` still get the latest
+releases within the declared floors.
+
+
 ### What this means for contributors
 
 - Treat `ruff`, `mypy`, and `pytest` as required checks before opening a PR.

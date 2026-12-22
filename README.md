@@ -63,7 +63,7 @@ Most consumer tax software hides its logic, can't reproduce historical results, 
 
 - Python 3.11+
 - pip
-- System build dependencies (required to compile `pysqlcipher3`):
+- Optional, only for encryption at rest: system build dependencies to compile `pysqlcipher3`. Without them the app installs and runs with encryption off:
 
   | Distro | Command |
   |--------|---------|
@@ -89,8 +89,14 @@ Most consumer tax software hides its logic, can't reproduce historical results, 
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-# Optional: dev tooling (ruff, mypy, pip-audit)
+# Optional: encryption at rest (needs the build dependencies above)
+python -m pip install -e ".[sqlcipher]"
+
+# Needed to run the tests and linters (ruff, mypy, pytest, pip-audit)
 python -m pip install -r requirements-dev.txt
+
+# Optional: install the exact dependency versions the project is tested with
+# python -m pip install -c constraints.txt -r requirements.txt
 ```
 
 **Windows (PowerShell or Command Prompt)**
@@ -99,13 +105,17 @@ python -m pip install -r requirements-dev.txt
 py -m pip install --upgrade pip
 py -m pip install -r requirements.txt
 
-REM Optional: dev tooling (ruff, mypy, pip-audit)
+REM Needed to run the tests and linters (ruff, mypy, pytest, pip-audit)
 py -m pip install -r requirements-dev.txt
 ```
 
 > Use the `py` launcher (bundled with the official Windows installer) or `python`,
 > whichever resolves on your `PATH`. If you prefer an isolated environment, create a
 > virtualenv first with `py -m venv .venv` and activate it via `.venv\Scripts\activate`.
+
+Tax Co-Pilot is run from a source checkout and is not published to PyPI: rule packs, templates, static files and `data/` are located relative to the checkout, so a wheel or sdist built from `pyproject.toml` is not self-contained.
+
+**No binary distribution yet.** Do not redistribute a wheel, installer or container image of Tax Co-Pilot: a built wheel does not run on its own (it lacks the rule packs, templates and static files), and a built package does not carry the full licence texts for every bundled component or the notices that SQLCipher, OpenSSL and `pysqlcipher3` would require. Source use from a checkout is the supported route.
 
 ### Run
 
@@ -129,9 +139,13 @@ Open **http://127.0.0.1:8000** in your browser to reach the landing page and das
 
 ### Test
 
+Install `requirements-dev.txt` first (see Install), then:
+
 ```bash
 pytest -q
 ```
+
+Without `pysqlcipher3` the encrypted-database tests are skipped; CI installs it so they run.
 
 ---
 
@@ -263,6 +277,7 @@ Tax_Co-Pilot/
 │   │   ├── new_state.md
 │   │   └── tax_calculation_error.yml
 │   ├── PULL_REQUEST_TEMPLATE.md
+│   ├── dependabot.yml
 │   └── workflows/
 │       ├── ci.yml
 │       └── reuse.yml
@@ -286,6 +301,7 @@ Tax_Co-Pilot/
 │   │   ├── __init__.py
 │   │   ├── csrf.py
 │   │   ├── db_state.py
+│   │   ├── errors.py
 │   │   ├── form_parsing.py
 │   │   └── pack_cache.py
 │   ├── routes/
@@ -303,6 +319,7 @@ Tax_Co-Pilot/
 │   │   ├── csv_import.py
 │   │   ├── database.py
 │   │   ├── encryption.py
+│   │   ├── error_text.py
 │   │   ├── form_mapper.py
 │   │   ├── ref_catalog.py
 │   │   └── rule_pack_editor.py
@@ -328,6 +345,7 @@ Tax_Co-Pilot/
 │           ├── forms_view.html
 │           ├── home.html
 │           ├── import_csv.html
+│           ├── _legal_transitive.html
 │           ├── legal.html
 │           ├── rotate_key.html
 │           ├── rule_editor.html
@@ -379,6 +397,7 @@ Tax_Co-Pilot/
 ├── pyproject.toml
 ├── README.md
 ├── README.txt
+├── constraints.txt
 ├── requirements-dev.txt
 ├── requirements.txt
 ├── REUSE.toml
@@ -468,6 +487,7 @@ Tax_Co-Pilot/
 ├── run.bat
 ├── run.sh
 ├── scripts/
+│   ├── gen_legal_packages.py
 │   └── validate_rule_pack.py
 ├── SECURITY.md
 └── tests/
@@ -491,8 +511,10 @@ Tax_Co-Pilot/
     ├── test_encrypted_database.py
     ├── test_eitc.py
     ├── test_encryption.py
+    ├── test_encryption_fail_closed.py
     ├── test_engine_hardening.py
     ├── test_error_paths.py
+    ├── test_error_text_leaks.py
     ├── test_federal_corrections.py
     ├── test_forms.py
     ├── test_golden.py
@@ -500,6 +522,7 @@ Tax_Co-Pilot/
     ├── test_golden_m1.py
     ├── test_hash_versioning.py
     ├── test_itemized_credits.py
+    ├── test_legal_notice.py
     ├── test_logging.py
     ├── test_ltcg_rates.py
     ├── test_matrix_lookup.py
@@ -515,7 +538,10 @@ Tax_Co-Pilot/
     ├── test_ny_recapture.py
     ├── test_parse_money.py
     ├── test_paste_import.py
+    ├── test_rotate_key_atomic.py
+    ├── test_rotate_key_indeterminate.py
     ├── test_route_coverage.py
+    ├── test_security_hardening.py
     ├── test_rule_pack_editor.py
     ├── test_rule_pack_routes.py
     ├── test_schedule_8812.py
@@ -527,6 +553,7 @@ Tax_Co-Pilot/
     ├── test_state_dependents.py
     ├── test_state_expansion.py
     ├── test_state_pa_il_nc.py
+    ├── test_unlock_page.py
     └── test_web_hardening.py
 ```
 
@@ -548,7 +575,7 @@ Built by [DesignForFailure](https://github.com/DesignForFailure), Claude (Anthro
 
 Database encryption at rest is powered by **[SQLCipher](https://www.zetetic.net/sqlcipher/)** (AES-256), Copyright 2008-2024 Zetetic LLC, licensed under BSD-3-Clause. SQLCipher is built on [SQLite](https://www.sqlite.org/) (public domain).
 
-The **[cryptography](https://github.com/pyca/cryptography)** library is used for legacy/compatibility encryption tooling (Apache-2.0 OR BSD-3-Clause), including **[OpenSSL](https://www.openssl.org/)** (Apache-2.0).
+SQLCipher links **[OpenSSL](https://www.openssl.org/)** (Apache-2.0) for its cryptographic primitives. The **[cryptography](https://github.com/pyca/cryptography)** library (Apache-2.0 OR BSD-3-Clause, bundling OpenSSL) is not a direct dependency; on Linux it is installed as a dependency of `keyring` (through SecretStorage) and is not used by this application's own code.
 
 ### Key Dependencies
 
@@ -564,6 +591,10 @@ The **[cryptography](https://github.com/pyca/cryptography)** library is used for
 | keyring | MIT | OS credential storage |
 
 All third-party licenses are permissive and compatible with AGPL-3.0. Full attribution in [docs/NOTICE.md](docs/NOTICE.md).
+
+### Rule Pack Sources
+
+Rule-pack parameters are drawn from the IRS (Revenue Procedures, form instructions, publications) and each state's revenue department. The packs do not yet carry a structured per-parameter citation, and the rule-pack checksum covers pack file bytes, so adding citations changes the checksum. Where a figure matters to you, check it against the authority for that tax year; a parameter that is wrong is exactly what the `tax_calculation_error` issue form is for. Adding per-parameter source fields to the pack manifests is tracked as future work.
 
 ### Export Control
 

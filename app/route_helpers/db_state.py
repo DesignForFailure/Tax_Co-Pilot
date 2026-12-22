@@ -21,7 +21,10 @@ from app.services.database import (
     set_cached_password,
 )
 from app.services.encryption import (
+    PYTHON_LAYER_UNSUPPORTED_MESSAGE,
     DatabaseState,
+    PythonLayerEncryptionError,
+    describe_database_error,
     detect_encryption_state,
     get_password,
     migrate_to_encrypted,
@@ -108,13 +111,16 @@ def startup() -> None:
                 init_db()
                 logger.info("Plaintext database migrated to encrypted at startup")
             else:
+                # Fail closed: the plaintext file is neither opened nor
+                # written until the unlock page migrates it (see
+                # database_locked, which treats this state as locked).
                 logger.warning(
                     "Encryption enabled but the existing database is unencrypted "
-                    "and no password is available (source=%s); data remains "
-                    "PLAINTEXT until a password is provided via the unlock page",
+                    "and no password is available (source=%s); the database "
+                    "stays locked until a password is provided via the unlock "
+                    "page, which migrates it to encrypted",
                     encryption_config.password_source,
                 )
-                init_db()
     else:
         init_db()
 
@@ -126,10 +132,7 @@ def database_locked() -> bool:
 
     db_state = detect_encryption_state(DB_PATH)
     if db_state == DatabaseState.ENCRYPTED_PYTHON:
-        raise RuntimeError(
-            "Python-layer encrypted databases are unsupported at runtime. "
-            "Migrate to SQLCipher encryption."
-        )
+        raise PythonLayerEncryptionError(PYTHON_LAYER_UNSUPPORTED_MESSAGE)
 
     if db_state == DatabaseState.NONE:
         # Encryption enabled but no database yet and no password came from
@@ -137,7 +140,18 @@ def database_locked() -> bool:
         # database is never silently created plaintext.
         return not get_cached_password()
 
-    return db_state == DatabaseState.ENCRYPTED_SQLCIPHER and not get_cached_password()
+    # Both an encrypted file and a not-yet-migrated plaintext file stay locked
+    # until a password is cached; /unlock decrypts or migrates respectively.
+    return (
+        db_state in (DatabaseState.ENCRYPTED_SQLCIPHER, DatabaseState.UNENCRYPTED)
+        and not get_cached_password()
+    )
+
+
+def database_error_response(exc: RuntimeError) -> HTMLResponse:
+    """500 page with a fixed message; the exception (and any path) goes to the log."""
+    logger.error("Database unavailable: %s", exc)
+    return HTMLResponse(describe_database_error(exc), status_code=500)
 
 
 def locked_database_response() -> RedirectResponse | HTMLResponse | None:
@@ -146,7 +160,7 @@ def locked_database_response() -> RedirectResponse | HTMLResponse | None:
         if database_locked():
             return RedirectResponse(url="/unlock", status_code=303)
     except RuntimeError as exc:
-        return HTMLResponse(str(exc), status_code=500)
+        return database_error_response(exc)
     return None
 
 

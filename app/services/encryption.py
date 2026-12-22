@@ -36,6 +36,7 @@ import hashlib
 import os
 import re
 import sqlite3
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import closing
@@ -104,36 +105,354 @@ def _hex_encode_key(password: str) -> str:
     return password.encode("utf-8").hex()
 
 
+# Seconds to wait for another connection's write lock, for the rekey and for
+# each verification read. A lock held longer makes rotation fail, never succeed.
+_ROTATE_LOCK_TIMEOUT_S = 10.0
+
+
+def _open_sqlcipher(path: Path, password: str) -> Any:
+    """Open the database with the cipher settings the app pins (no WAL/pragmas)."""
+    from pysqlcipher3 import dbapi2 as sqlcipher
+
+    conn = sqlcipher.connect(str(path), timeout=_ROTATE_LOCK_TIMEOUT_S, isolation_level=None)
+    try:
+        conn.execute(f"PRAGMA key = \"x'{_hex_encode_key(password)}'\"")
+        conn.execute("PRAGMA cipher_page_size = 4096")
+        conn.execute("PRAGMA cipher_compatibility = 4")
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _key_opens(path: Path, password: str) -> bool:
+    """True if a fresh connection with this key can read the database.
+
+    False only when SQLCipher rejects the key; any other failure (a lock, an
+    I/O error) propagates so it cannot be mistaken for a rejected key.
+    """
+    conn = _open_sqlcipher(path, password)
+    try:
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchall()
+        return True
+    except Exception as exc:
+        if "not a database" in str(exc).lower():
+            logger.debug("Key rejected by the database")
+            return False
+        raise
+    finally:
+        conn.close()
+
+
+# After a rekey whose outcome cannot be read straight away (a probe hit a lock
+# or an I/O error), re-probe this many extra times, this long apart.
+_PROBE_RETRIES = 2
+_PROBE_RETRY_DELAY_S = 0.5
+
+
+class _Rotation(Enum):
+    """What the file proves about a rekey: which of the two keys opens it."""
+
+    ROTATED = "rotated"  # new key opens, old key refused
+    NOT_ROTATED = "not_rotated"  # old key opens, new key refused
+    INDETERMINATE = "indeterminate"  # a probe raised, both open, or neither opens
+
+
+def _probe(path: Path, password: str) -> tuple[bool | None, Exception | None]:
+    """(opens, None) when proven, or (None, the error) when the probe itself failed."""
+    try:
+        return _key_opens(path, password), None
+    except Exception as exc:
+        logger.warning("Key probe failed (%s)", type(exc).__name__)
+        return None, exc
+
+
+def _prove_rotation(
+    path: Path, old_password: str, new_password: str, retries: int = 0
+) -> tuple[_Rotation, Exception | None]:
+    """Classify the file from fresh connections; retry only when a probe itself raised."""
+    first_error: Exception | None = None
+    for attempt in range(retries + 1):
+        new_opens, new_err = _probe(path, new_password)
+        old_opens, old_err = _probe(path, old_password)
+        first_error = first_error or new_err or old_err
+        if new_opens is True and old_opens is False:
+            return _Rotation.ROTATED, first_error
+        if new_opens is False and old_opens is True:
+            return _Rotation.NOT_ROTATED, first_error
+        if new_err is None and old_err is None:
+            break  # both open or neither opens: waiting will not change that
+        if attempt < retries:
+            time.sleep(_PROBE_RETRY_DELAY_S)
+    return _Rotation.INDETERMINATE, first_error
+
+
 def rotate_key(old_password: str, new_password: str) -> None:
     """Re-encrypt the database with a new password using SQLCipher PRAGMA rekey.
 
-    Requires SQLCipher. The database must already be encrypted.
+    Requires SQLCipher. The database must already be encrypted. After the rekey
+    fresh connections decide the outcome, and it ends in exactly one state:
+
+    * proven rotated (new key opens, old refused): returns; callers then store
+      the new key;
+    * proven not rotated (old key opens, new refused): raises the failure; the
+      old key stays the valid one;
+    * indeterminate (a probe raised, both open, or neither opens): the old key
+      is put back through the still-open connection, the file is probed again
+      with a short bounded retry, and if that does not prove one of the two
+      states above RotationIndeterminateError is raised.
+
+    Callers store or discard a key only after this returns or raises.
     """
     try:
-        from pysqlcipher3 import dbapi2 as sqlcipher
+        from pysqlcipher3 import dbapi2 as sqlcipher  # noqa: F401
     except ImportError as e:
         raise ImportError("pysqlcipher3 is required for key rotation") from e
 
     from app.services.database import DB_PATH
 
     logger.info("Key rotation started (db=%s)", DB_PATH)
-    conn = sqlcipher.connect(str(DB_PATH), timeout=10.0, isolation_level=None)
+    conn = _open_sqlcipher(DB_PATH, old_password)
     try:
-        old_hex = _hex_encode_key(old_password)
-        conn.execute(f"PRAGMA key = \"x'{old_hex}'\"")
         # Verify old key works
-        conn.execute("SELECT count(*) FROM sqlite_master")
-        # Rotate to new key
-        new_hex = _hex_encode_key(new_password)
-        conn.execute(f"PRAGMA rekey = \"x'{new_hex}'\"")
-        # Verify new key works
-        conn.execute("SELECT count(*) FROM sqlite_master")
-    except Exception:
-        logger.error("Key rotation failed", exc_info=True)
+        try:
+            conn.execute("SELECT count(*) FROM sqlite_master")
+        except Exception as exc:
+            logger.warning("Saved key refused at the start of rotation (%s)", type(exc).__name__)
+            if "not a database" in str(exc).lower():
+                _explain_refused_current_key(DB_PATH, new_password, exc)
+            raise
+        rekey_error: BaseException | None = None
+        try:
+            conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(new_password)}'\"")
+        except BaseException as exc:
+            rekey_error = exc
+        _settle_rotation(conn, DB_PATH, old_password, new_password, rekey_error)
+    except Exception as exc:
+        if isinstance(exc, RotationIndeterminateError):
+            logger.critical("Key rotation outcome could not be proven")
+        elif isinstance(exc, (PasswordAlreadyInUseError, CurrentPasswordRefusedError)):
+            logger.warning("Key rotation not started: the current password is refused")
+        else:
+            logger.error("Key rotation failed", exc_info=True)
         raise
     finally:
         conn.close()
     logger.info("Key rotation succeeded")
+
+
+def _explain_refused_current_key(path: Path, new_password: str, cause: Exception) -> None:
+    """Always raises: the saved key was refused before any rekey was tried.
+
+    A file that is on the new key (after an unproven rotation) looks the same
+    as a damaged one, so nothing here may advise a restore. The new password
+    is tried; nothing is written and no key is stored.
+    """
+    try:
+        new_opens = _key_opens(path, new_password)
+    except Exception as probe_exc:
+        logger.warning("New-key probe failed (%s)", type(probe_exc).__name__)
+        raise RotationIndeterminateError(
+            "The current password is refused and the new one could not be checked."
+        ) from cause
+    if new_opens:
+        raise PasswordAlreadyInUseError(
+            "The database already opens with the new password."
+        ) from cause
+    raise CurrentPasswordRefusedError(
+        "The current password is refused and the new one does not open the database."
+    ) from cause
+
+
+def _settle_rotation(
+    conn: Any,
+    path: Path,
+    old_password: str,
+    new_password: str,
+    rekey_error: BaseException | None,
+) -> None:
+    """Return if proven rotated; raise if proven not rotated or indeterminate."""
+    state, probe_error = _prove_rotation(path, old_password, new_password)
+    if state is _Rotation.ROTATED:
+        if rekey_error is not None:
+            logger.warning("Rekey reported an error but the new key is proven in place")
+        return
+    if state is _Rotation.NOT_ROTATED:
+        # PRAGMA rekey returns without error when another connection holds a
+        # write lock past the timeout; nothing was re-encrypted.
+        raise rekey_error or DatabaseBusyError(
+            "Key rotation did not take effect: the database is locked by "
+            "another connection and is still under the old key."
+        )
+
+    logger.error("Key rotation outcome unproven; putting the old key back")
+    try:
+        conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(old_password)}'\"")
+    except Exception as exc:
+        logger.error("Putting the old key back failed (%s)", type(exc).__name__)
+    state, later_error = _prove_rotation(path, old_password, new_password, _PROBE_RETRIES)
+    if state is _Rotation.ROTATED:
+        logger.warning("New key proven in place after the old key could not be restored")
+        return
+    if state is _Rotation.NOT_ROTATED:
+        cause = rekey_error or probe_error or later_error
+        raise cause or DatabaseBusyError("Key rotation did not take effect.")
+    raise RotationIndeterminateError(
+        "Key rotation outcome could not be proven by either key."
+    ) from (rekey_error or probe_error or later_error)
+
+
+# Shown verbatim on /unlock and quoted in docs/ENCRYPTION.md; a test keeps the
+# two in step. It is a fixed string so no path or exception detail can leak.
+SQLCIPHER_MISSING_MESSAGE = (
+    "SQLCipher runtime support is required but pysqlcipher3 is not installed."
+)
+SQLCIPHER_LOAD_FAILED_MESSAGE = (
+    "SQLCipher support is installed but could not be loaded (for example a "
+    "missing system library). See the application log for details."
+)
+PYTHON_LAYER_UNSUPPORTED_MESSAGE = (
+    "Python-layer encrypted databases are unsupported at runtime. "
+    "Migrate to SQLCipher encryption."
+)
+_WRONG_PASSWORD_MESSAGE = "Incorrect password or corrupted database"
+_DB_UNREADABLE_MESSAGE = (
+    "The database file is missing or cannot be read. Check that it exists and "
+    "that this app may read and write it."
+)
+_DB_LOCKED_MESSAGE = (
+    "The database is locked by another program. Close any other program that "
+    "is using it and try again."
+)
+_DB_READONLY_MESSAGE = (
+    "The database cannot be written because the file or its folder is "
+    "read-only. Check the file and folder permissions."
+)
+_DB_KEY_OR_DAMAGED_MESSAGE = (
+    "The database could not be opened with this password. Either it is not the "
+    "password the file uses (try your other password at /unlock first), or the "
+    "file is damaged. Only if no password you have used opens it, restore from "
+    "a backup; see the application log for details."
+)
+PASSWORD_ALREADY_IN_USE_MESSAGE = (
+    "The database already opens with the new password you entered, so nothing "
+    "was changed. Unlock with that password at /unlock; the application stores "
+    "it only after it opens the database."
+)
+CURRENT_PASSWORD_REFUSED_MESSAGE = (
+    "The current password no longer opens the database, and the new one does "
+    "not open it either. Nothing was changed. Try your other passwords at "
+    "/unlock; do not rotate the key again until one of them opens the database."
+)
+_DB_DAMAGED_MESSAGE = (
+    "The database file is damaged or is not a database. Restore from a "
+    "backup; see the application log for details."
+)
+_COMPONENT_LOAD_FAILED_MESSAGE = (
+    "A required component could not be loaded. See the application log for details."
+)
+_GENERIC_FAILURE_MESSAGE = "Unlock failed. See the application log for details."
+ROTATION_INDETERMINATE_MESSAGE = (
+    "Key rotation may or may not have taken effect. The application keeps the "
+    "old password for now and has not overwritten the saved one. Try unlocking "
+    "with the old password and then with the new one. Do not rotate the key "
+    "again until one of them opens the database."
+)
+
+
+# SQLite/SQLCipher wording for a file that is not readable as a database (also
+# what a wrong key looks like); only these may be answered with "restore".
+_CORRUPTION_MARKERS = ("not a database", "malformed", "corrupt")
+
+
+class DatabaseStateError(RuntimeError):
+    """A database-state failure whose ``public_message`` is safe to show a user.
+
+    ``str(exc)`` may name the database path; it belongs in the log only.
+    """
+
+    public_message = _GENERIC_FAILURE_MESSAGE
+
+
+class DatabaseBusyError(DatabaseStateError):
+    """The database is locked by another connection."""
+
+    public_message = _DB_LOCKED_MESSAGE
+
+
+class RotationIndeterminateError(DatabaseStateError):
+    """After a rekey neither key could be proven to be the one that opens the file."""
+
+    public_message = ROTATION_INDETERMINATE_MESSAGE
+
+
+class PasswordAlreadyInUseError(DatabaseStateError):
+    """The saved key is refused but the new one opens the file (earlier unproven rotation)."""
+
+    public_message = PASSWORD_ALREADY_IN_USE_MESSAGE
+
+
+class CurrentPasswordRefusedError(DatabaseStateError):
+    """The saved key is refused and the new one does not open the file either."""
+
+    public_message = CURRENT_PASSWORD_REFUSED_MESSAGE
+
+
+class DatabaseDamagedError(DatabaseStateError):
+    """The database has a SQLite header but cannot be read."""
+
+    public_message = _DB_DAMAGED_MESSAGE
+
+
+class PythonLayerEncryptionError(DatabaseStateError):
+    """The database uses the unsupported Python-layer encryption."""
+
+    public_message = PYTHON_LAYER_UNSUPPORTED_MESSAGE
+
+
+def describe_database_error(exc: BaseException) -> str:
+    """Return a fixed, user-safe sentence for a database failure class.
+
+    Never includes exception text, so no path, exception class name or key
+    material reaches a page; the caller logs the exception itself.
+    """
+    if isinstance(exc, DatabaseStateError):
+        return exc.public_message
+    if isinstance(exc, ImportError):
+        # Walk the chain: wrappers re-raise ImportError with new text.
+        chain: list[BaseException] = []
+        cur: BaseException | None = exc
+        while cur is not None and cur not in chain:
+            chain.append(cur)
+            cur = cur.__cause__ or cur.__context__
+        if any(
+            isinstance(c, ModuleNotFoundError) and c.name == "pysqlcipher3" for c in chain
+        ):
+            return SQLCIPHER_MISSING_MESSAGE
+        if any("sqlcipher" in f"{c} {getattr(c, 'name', '')}".lower() for c in chain):
+            return SQLCIPHER_LOAD_FAILED_MESSAGE
+        return _COMPONENT_LOAD_FAILED_MESSAGE
+    if isinstance(exc, OSError):
+        return _DB_UNREADABLE_MESSAGE
+    if any(c.__name__ == "DatabaseError" for c in type(exc).__mro__):
+        # Classify lock, read-only and cannot-open BEFORE damage: advising a
+        # restore over a healthy database loses the entries made since the backup.
+        text = str(exc).lower()
+        if "locked" in text or "busy" in text:
+            return _DB_LOCKED_MESSAGE
+        if "readonly" in text or "read-only" in text or "read only" in text:
+            return _DB_READONLY_MESSAGE
+        if "unable to open" in text:
+            return _DB_UNREADABLE_MESSAGE
+        if "not a database" in text:
+            # A wrong key looks exactly like this; do not lead with a restore.
+            return _DB_KEY_OR_DAMAGED_MESSAGE
+        if any(m in text for m in _CORRUPTION_MARKERS):
+            return _DB_DAMAGED_MESSAGE
+        return _GENERIC_FAILURE_MESSAGE
+    if isinstance(exc, ValueError):
+        return _WRONG_PASSWORD_MESSAGE
+    return _GENERIC_FAILURE_MESSAGE
 
 
 class DatabaseState(Enum):
@@ -238,7 +557,7 @@ def _detect_encryption_state(db_path: Path) -> DatabaseState:
         # would be catastrophic advice.
         message = str(exc).lower()
         if "locked" in message or "busy" in message:
-            raise RuntimeError(
+            raise DatabaseBusyError(
                 f"Database at {db_path} is busy (locked by another "
                 "connection). Retry in a moment."
             ) from exc
@@ -248,7 +567,7 @@ def _detect_encryption_state(db_path: Path) -> DatabaseState:
             with open(db_path, "rb") as f:
                 header = f.read(16)
             if header.startswith(b"SQLite format 3\x00"):
-                raise RuntimeError(
+                raise DatabaseDamagedError(
                     f"Database at {db_path} appears corrupted "
                     "(has SQLite header but cannot be read). "
                     "Restore from a backup or delete the file to start fresh."
@@ -467,7 +786,8 @@ class SQLCipherProvider(EncryptionProvider):
                     logger.debug("Closing failed encrypted connection raised", exc_info=True)
             raise ValueError(
                 f"Failed to open encrypted database. "
-                f"Password may be incorrect or database corrupted: {e}"
+                f"Password may be incorrect or database corrupted: {e}. "
+                "If you changed the password recently, try your other password at /unlock."
             ) from e
 
     def detect_state(self, db_path: Path) -> DatabaseState:
@@ -510,17 +830,11 @@ class PythonEncryptionProvider(EncryptionProvider):
         Returns:
             32-byte encryption key
         """
-        from cryptography.hazmat.primitives import hashes
-        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-
-        kdf = PBKDF2HMAC(
-            algorithm=hashes.SHA256(),
-            length=32,
-            salt=salt,
-            iterations=self.kdf_iterations,
+        # hashlib's PBKDF2 is byte-identical to cryptography's PBKDF2HMAC and
+        # avoids a runtime dependency for this legacy, runtime-disabled path.
+        derived_key: bytes = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), salt, self.kdf_iterations, dklen=32
         )
-        # kdf.derive returns bytes
-        derived_key: bytes = kdf.derive(password.encode("utf-8"))
         return derived_key
 
     def create_connection(
@@ -574,9 +888,7 @@ def get_encryption_provider(provider_type: str = "auto", kdf_iterations: int = 1
 
             return SQLCipherProvider(kdf_iterations)
         except ImportError:
-            raise ImportError(
-                "SQLCipher runtime support is required but pysqlcipher3 is not installed."
-            ) from None
+            raise ImportError(SQLCIPHER_MISSING_MESSAGE) from None
     else:
         raise ValueError(f"Unknown provider type: {provider_type}")
 
@@ -718,6 +1030,12 @@ def _migrate_to_sqlcipher(
         for suffix in ("-wal", "-shm"):
             sidecar = Path(str(db_path) + suffix)
             sidecar.unlink(missing_ok=True)
+
+        logger.warning(
+            "Migration complete: the PLAINTEXT original is kept as %s. Delete it "
+            "securely once you have confirmed the encrypted database opens.",
+            backup_path.name,
+        )
 
     except Exception as e:
         # Cleanup on failure

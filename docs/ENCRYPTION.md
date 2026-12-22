@@ -76,8 +76,9 @@ If no password is found, the app will prompt you on startup.
 2. If a password is available at startup (via `TAX_COPILOT_DB_PASSWORD`
    or the system keyring), the database is created encrypted immediately
 3. Otherwise database creation is deferred: the app redirects to the
-   unlock page, and the first password you submit there becomes the
-   encryption password (it is stored in your system keyring)
+   unlock page, which says it is setting a new password and asks you to
+   confirm it; that password becomes the encryption password (it is
+   stored in your system keyring)
 4. Access the app normally
 
 ### Migrating Existing Database
@@ -94,21 +95,35 @@ If you already have an unencrypted database:
    export TAX_COPILOT_ENCRYPTION_ENABLED=true
    ```
 
-3. Start the app:
+3. Install the SQLCipher extra **before** starting the app
+   (`pip install -e .[sqlcipher]`, which needs the SQLCipher development
+   libraries listed below), or leave `TAX_COPILOT_ENCRYPTION_ENABLED` unset
+   or `false`. With encryption enabled and `pysqlcipher3` missing, an
+   existing plaintext database cannot be migrated, so the app **fails
+   closed**: every database page redirects to `/unlock`, `/unlock` shows
+   "SQLCipher runtime support is required but pysqlcipher3 is not
+   installed." (the full sentence), and the database file is left untouched. Install SQLCipher
+   or set `TAX_COPILOT_ENCRYPTION_ENABLED=false` to regain access; no data
+   is lost.
+
+4. Start the app:
    - If a password is available (env var or keyring), migration runs
      at startup automatically
-   - Otherwise open the unlock page (`/unlock`) and submit your
-     password; migration runs then
+   - Otherwise open the unlock page (`/unlock`). It says it is setting a
+     **new** password, asks you to type it twice (a mismatch changes
+     nothing), and migration runs when you submit
 
-4. Migration steps:
+5. Migration steps:
    - Creates encrypted copy
    - Verifies data integrity (row counts, checksums)
    - Original backed up to `tax_copilot.db.unencrypted.backup`
    - Encrypted database becomes active
 
-5. **After successful migration**:
+6. **After successful migration**:
    - Test that you can access your data
    - Keep the `.unencrypted.backup` file until confirmed working
+   - The app logs a warning naming this file after the migration; it is
+     never deleted automatically and still holds all your data in plaintext
    - Securely delete backup when ready:
      ```bash
      shred -u data/tax_copilot.db.unencrypted.backup  # Linux
@@ -153,7 +168,7 @@ export TAX_COPILOT_ENCRYPTION_PROVIDER=auto
 # Password source: "env" | "keyring" | "prompt" | "auto" (default: auto)
 export TAX_COPILOT_PASSWORD_SOURCE=auto
 
-# Key derivation iterations (default: 100000, minimum: 100000)
+# Key derivation iterations (default: 100000, minimum: 100000; currently inert, see Known Limitations)
 export TAX_COPILOT_KEY_ITERATIONS=100000
 ```
 
@@ -304,6 +319,44 @@ If you need an unencrypted backup:
 
 ## Troubleshooting
 
+Unlock and key-rotation errors on the page are fixed sentences, one per
+failure class: wrong password, database file missing or unreadable, database
+locked by another program (close it and retry), database read-only (check the
+file and folder permissions), database damaged (a file with a plain SQLite header that cannot be read, or
+one reported as malformed, advises restoring from a backup), a file that
+SQLCipher reports as "not a database" (a wrong password looks the same, so the
+sentence names both and says to try your other password first, and to restore
+only if no password you have used opens it), SQLCipher not installed, SQLCipher installed but failed to load (for
+example a missing system library), and a general "see the log" message. The
+detail, including any path, is written to the application log only.
+
+Key rotation is all-or-nothing: after the rekey the app opens the file with a
+fresh connection, requires the new key to work and the old key to be
+rejected, and only then stores the new password. If another program holds a
+write lock past 10 seconds, or any step fails, rotation reports failure, the
+old password stays the valid one and the keyring is not touched, unless the
+outcome is unproven (below), in which case the file may be under either key.
+
+If the check itself cannot be completed (a lock or an I/O error while opening
+the file with either key, or neither or both keys opening it), the app puts
+the old key back through its open connection and checks again a few times. If
+that still proves nothing, `/rotate-key` says the rotation may or may not have
+taken effect. The app keeps the old password for now and does not overwrite the
+saved one. Try unlocking with the old password and then with the new one, and
+do not rotate again until one of them opens the database. While the app
+tries to prove the outcome, the server answers no other request: this can last
+up to about 100 seconds in the worst case (the blocking work runs on the event
+loop), and nothing changes while it waits.
+
+If you rotate again anyway, and the saved password is refused at the start,
+`/rotate-key` does not advise a restore. When the new password you typed opens
+the file, it says the database already uses that password and to unlock with
+it at `/unlock`; nothing is changed or stored, and `/unlock` stores the
+password only after it has opened the file. When neither password opens the
+file, it says so and points to `/unlock` with your other passwords. Restoring a
+backup replaces the file and keeps no copy of the newer one, so try every
+password you have used before you restore.
+
 ### "Incorrect password or corrupted database"
 
 **Possible causes:**
@@ -337,7 +390,7 @@ If you need an unencrypted backup:
 
 **Solutions:**
 1. Check that SQLCipher is installed and in use
-2. Increase `TAX_COPILOT_KEY_ITERATIONS` affects initial unlock time only
+2. `TAX_COPILOT_KEY_ITERATIONS` currently has no effect on SQLCipher unlock time (see Known Limitations)
 3. Consider hardware: SSD vs HDD makes significant difference
 
 ## Password Recovery
@@ -436,12 +489,11 @@ For issues or questions:
 
 ## Technical Details
 
-- **Encryption Algorithm**: AES-256-CBC (SQLCipher) or Fernet/AES-128-CBC (Python)
+- **Encryption Algorithm**: AES-256-CBC (SQLCipher); no Python-layer fallback is active
 - **Key Derivation**: PBKDF2-HMAC-SHA256
-- **Default Iterations**: 100,000 (configurable)
+- **Default Iterations**: 100,000 setting (see Known Limitations: the effective SQLCipher count is currently 256,000)
 - **Salt**: 16 bytes random (per database)
 - **SQLCipher Version**: 4.x
-- **Python Cryptography**: `cryptography` library (Fernet)
 - **Keyring Support**: `keyring` library (SecretService, Keychain, WinCred)
 
 ## Known Limitations (documented 2026-07 review)

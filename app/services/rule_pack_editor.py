@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 
 from app.engine.rule_loader import RulePack, RulePackError, _read_yaml, normalize_rule_pack_version
 from app.log import get_logger
@@ -118,7 +119,8 @@ def _pack_path(
     base_root = os.path.normpath(base)
     normalized = os.path.normpath(pack_dir)
     if normalized != base_root and not normalized.startswith(base_root + os.sep):
-        raise ValueError(f"Resolved pack path escapes the pack root: {pack_dir}")
+        logger.warning("Pack path escapes the pack root: %s", pack_dir)
+        raise ValueError("Resolved pack path escapes the pack root")
     return Path(normalized)
 
 
@@ -265,6 +267,19 @@ def load_pack_detail(
     }
 
 
+def _public_load_error(exc: Exception) -> str:
+    """Text for a pack that failed to load or validate, safe to show on a page.
+
+    Pack-format errors (``RulePackError``, pydantic, YAML) describe the user's
+    own YAML and are what they need to correct it; the loader already names
+    files without directories (see ``rule_loader._read_yaml``). Anything else (for example an ``OSError`` with
+    a filesystem path) is reduced to a fixed sentence; the log has the detail.
+    """
+    if isinstance(exc, (RulePackError, ValidationError, yaml.YAMLError)):
+        return str(exc)
+    return "the pack could not be read (see the application log)"
+
+
 def validate_pack(
     jurisdiction: str, year: int, variant: str, *, base_dir: Path | None = None
 ) -> list[str]:
@@ -275,7 +290,7 @@ def validate_pack(
         return []
     except (RulePackError, Exception) as exc:
         logger.debug("Pack validation failed for %s: %s", pack_dir, exc)
-        return [str(exc)]
+        return [_public_load_error(exc)]
 
 
 def export_yaml(
@@ -296,9 +311,11 @@ def export_yaml(
         if candidates2:
             rules_path = candidates2[0]
     if not manifest_path.exists():
-        raise ValueError(f"Manifest file not found in {pack_dir}")
+        logger.warning("Manifest file not found in %s", pack_dir)
+        raise ValueError("Manifest file not found in the pack")
     if not rules_path.exists():
-        raise ValueError(f"Rules file not found in {pack_dir}")
+        logger.warning("Rules file not found in %s", pack_dir)
+        raise ValueError("Rules file not found in the pack")
     return manifest_path.read_bytes(), rules_path.read_bytes()
 
 
@@ -360,7 +377,7 @@ def _validate_candidate_rules(pack_dir: Path, rules_yaml: dict[str, Any]) -> dic
             RulePack.load(tmp)
         except Exception as exc:
             logger.warning("Pack edit rejected: validation failed: %s", exc)
-            raise ValueError(f"Validation failed: {exc}") from exc
+            raise ValueError(f"Validation failed: {_public_load_error(exc)}") from exc
     return manifest_data
 
 
@@ -376,7 +393,8 @@ def clone_pack(
     _validate_custom_name(custom_name)
     source_dir = _pack_path(jurisdiction, year, source_variant, base_dir=base_dir)
     if not source_dir.exists():
-        raise ValueError(f"Source pack not found: {source_dir}")
+        logger.warning("Source pack not found: %s", source_dir)
+        raise ValueError("Source pack not found")
     source_pack = RulePack.load(source_dir)
 
     # Determine parent dir (the year directory) for variant scanning.
@@ -751,7 +769,7 @@ def import_yaml(
     try:
         manifest: Any = yaml.safe_load(manifest_bytes)
     except yaml.YAMLError as exc:
-        raise ValueError(f"Manifest file is not valid YAML: {exc}") from exc
+        raise ValueError(f"Manifest file is not valid YAML: {_public_load_error(exc)}") from exc
     if not isinstance(manifest, dict):
         raise ValueError("Manifest must be a YAML mapping")
 
@@ -789,14 +807,14 @@ def import_yaml(
     except Exception as exc:
         logger.warning("Pack import rejected: validation failed: %s", exc)
         shutil.rmtree(target_dir, ignore_errors=True)
-        raise ValueError(f"Validation failed: {exc}") from exc
+        raise ValueError(f"Validation failed: {_public_load_error(exc)}") from exc
 
     rule_count = 0
     try:
         try:
             rd = yaml.safe_load(rules_bytes)
         except yaml.YAMLError as exc:
-            raise ValueError(f"Rules file is not valid YAML: {exc}") from exc
+            raise ValueError(f"Rules file is not valid YAML: {_public_load_error(exc)}") from exc
         rule_count = len(rd.get("rules", []) or []) if isinstance(rd, dict) else 0
     except Exception:
         logger.debug("Failed to count rules in imported pack", exc_info=True)

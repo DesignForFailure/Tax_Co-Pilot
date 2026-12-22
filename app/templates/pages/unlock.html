@@ -6,12 +6,28 @@
 <div class="content-narrow">
     <section class="page-header">
         <div>
+            {% if setting %}
+            <div class="eyebrow">Set Encryption Password</div>
+            <h1 class="page-title">Choose a new password to encrypt the workspace.</h1>
+            <p class="page-subtitle">
+                {% if plaintext_db %}
+                Encryption is enabled but the existing database is not encrypted yet. The password you choose
+                here is a <strong>new</strong> password: submitting it encrypts the database in place with
+                SQLCipher. A copy of the original unencrypted file is kept next to it as an
+                <code>.unencrypted.backup</code> file until you delete it.
+                {% else %}
+                Encryption is enabled and no database exists yet. The password you choose here is a
+                <strong>new</strong> password: the database is created encrypted with it.
+                {% endif %}
+            </p>
+            {% else %}
             <div class="eyebrow">Encrypted Database</div>
             <h1 class="page-title">Unlock the workspace to access saved tax data.</h1>
             <p class="page-subtitle">
                 The application detected an encrypted SQLCipher database. Enter the password to open saved runs,
                 exports, audit traces, and other DB-backed workflow pages.
             </p>
+            {% endif %}
         </div>
         <div class="action-row">
             <a href="/" class="btn btn-outline">Back Home</a>
@@ -56,8 +72,13 @@
 
         <aside class="hero-panel stack-md">
             <div>
+                {% if setting %}
+                <div class="eyebrow">Set Password</div>
+                <h2 class="card-title">Choose and confirm a new password.</h2>
+                {% else %}
                 <div class="eyebrow">Unlock</div>
                 <h2 class="card-title">Enter the database password.</h2>
+                {% endif %}
             </div>
             <form method="POST" action="/unlock" class="stack-md">
                 <input type="hidden" name="csrf_token" value="{{ csrf }}">
@@ -70,11 +91,25 @@
                         name="password"
                         required
                         autofocus
-                        placeholder="Enter your database password"
+                        placeholder="{% if setting %}Choose a new database password{% else %}Enter your database password{% endif %}"
                     >
                 </div>
+                {% if setting %}
+                <div>
+                    <label for="confirm_password">Confirm password</label>
+                    <input
+                        type="password"
+                        id="confirm_password"
+                        name="confirm_password"
+                        required
+                        placeholder="Re-enter the new password"
+                    >
+                </div>
+                {% endif %}
 
-                <button type="submit" class="btn full-width">Unlock Database</button>
+                <button type="submit" class="btn full-width">
+                    {% if setting %}Encrypt Database{% else %}Unlock Database{% endif %}
+                </button>
             </form>
             <p class="text-dim text-sm">
                 The password may be stored in your local system keyring after a successful unlock for future sessions.

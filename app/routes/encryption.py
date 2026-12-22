@@ -25,8 +25,12 @@ from app.services.database import (
     verify_chain,
 )
 from app.services.encryption import (
+    CurrentPasswordRefusedError,
     DatabaseState,
+    PasswordAlreadyInUseError,
     PasswordValidationError,
+    RotationIndeterminateError,
+    describe_database_error,
     detect_encryption_state,
     migrate_to_encrypted,
     rotate_key,
@@ -43,14 +47,31 @@ def _templates(request: Request) -> Jinja2Templates:
     return cast(Jinja2Templates, request.app.state.templates)
 
 
+def _is_setting_password(db_state: DatabaseState) -> bool:
+    """True when /unlock chooses a NEW password instead of opening an encrypted file.
+
+    That is the case when encryption is enabled and the database is either
+    missing (bootstrap) or still plaintext (migration).
+    """
+    return encryption_config.enabled and db_state in (
+        DatabaseState.NONE,
+        DatabaseState.UNENCRYPTED,
+    )
+
+
 @router.get("/unlock", response_class=HTMLResponse)
 def unlock_form(request: Request, error: str | None = None) -> HTMLResponse:
-    """Show the password-unlock form for encrypted databases."""
+    """Show the password form: unlock an encrypted database or set a new password."""
     csrf = get_csrf_token(request)
+    try:
+        setting = _is_setting_password(detect_encryption_state(DB_PATH))
+    except RuntimeError:
+        setting = False  # busy database: show the plain unlock form
+    plaintext_db = setting and DB_PATH.exists()
     response = _templates(request).TemplateResponse(
         request,
         "pages/unlock.html",
-        {"csrf": csrf, "error": error},
+        {"csrf": csrf, "error": error, "setting": setting, "plaintext_db": plaintext_db},
     )
     response.set_cookie("csrf", csrf, httponly=True, samesite="strict")
     return response
@@ -60,9 +81,10 @@ def unlock_form(request: Request, error: str | None = None) -> HTMLResponse:
 def unlock_submit(
     request: Request,
     password: str = Form(""),
+    confirm_password: str = Form(""),
     csrf_token: str = Form(""),
 ) -> RedirectResponse:
-    """Handle password unlock submission."""
+    """Handle password unlock submission (or choosing a new password)."""
     verify_csrf(request, csrf_token)
 
     if not password:
@@ -78,6 +100,14 @@ def unlock_submit(
         if db_state == DatabaseState.ENCRYPTED_PYTHON:
             return RedirectResponse(
                 url="/unlock?error=Python-layer+encryption+is+unsupported;+use+SQLCipher",
+                status_code=303,
+            )
+        if _is_setting_password(db_state) and not secrets.compare_digest(
+            password.encode("utf-8"), confirm_password.encode("utf-8")
+        ):
+            # A typo here would encrypt the data under a password nobody knows.
+            return RedirectResponse(
+                url=f"/unlock?error={urllib.parse.quote_plus('Passwords do not match')}",
                 status_code=303,
             )
         if db_state == DatabaseState.NONE and encryption_config.enabled:
@@ -133,16 +163,15 @@ def unlock_submit(
             url=f"/unlock?error={urllib.parse.quote_plus(str(exc)[:100])}",
             status_code=303,
         )
-    except ValueError:
-        logger.warning("Database unlock failed: incorrect password or corrupted database")
-        return RedirectResponse(
-            url=f"/unlock?error={urllib.parse.quote_plus('Incorrect password or corrupted database')}",
-            status_code=303,
-        )
     except Exception as exc:
-        logger.exception("Database unlock failed")
+        # The page gets a fixed sentence for the failure class; the detail
+        # (which may name the database path) goes to the log only.
+        if isinstance(exc, ValueError):
+            logger.warning("Database unlock failed: incorrect password or corrupted database")
+        else:
+            logger.exception("Database unlock failed (%s)", type(exc).__name__)
         return RedirectResponse(
-            url=f"/unlock?error={urllib.parse.quote_plus(f'Unlock failed: {str(exc)[:50]}')}",
+            url=f"/unlock?error={urllib.parse.quote_plus(describe_database_error(exc))}",
             status_code=303,
         )
 
@@ -208,10 +237,31 @@ async def rotate_key_submit(request: Request) -> RedirectResponse:
             url=f"/rotate-key?success={urllib.parse.quote_plus('Key rotated successfully')}",
             status_code=303,
         )
+    except PasswordValidationError as exc:
+        logger.warning("Key rotation rejected: %s", exc)
+        return RedirectResponse(
+            url=f"/rotate-key?error={urllib.parse.quote_plus(str(exc))}",
+            status_code=303,
+        )
+    except (PasswordAlreadyInUseError, CurrentPasswordRefusedError) as exc:
+        # The saved key is refused before any rekey: nothing changed and nothing
+        # is stored; only an unlock with a password that opens the file stores it.
+        logger.warning("Key rotation refused: the current password does not open the database")
+        return RedirectResponse(
+            url=f"/rotate-key?error={urllib.parse.quote_plus(describe_database_error(exc))}",
+            status_code=303,
+        )
+    except RotationIndeterminateError as exc:
+        # Neither key was proven: keep the cached and saved password as they are.
+        logger.critical("Key rotation outcome unproven; stored password left unchanged")
+        return RedirectResponse(
+            url=f"/rotate-key?error={urllib.parse.quote_plus(describe_database_error(exc))}",
+            status_code=303,
+        )
     except Exception as exc:
         logger.exception("Key rotation request failed")
         return RedirectResponse(
-            url=f"/rotate-key?error={urllib.parse.quote_plus(str(exc)[:100])}",
+            url=f"/rotate-key?error={urllib.parse.quote_plus(describe_database_error(exc))}",
             status_code=303,
         )
 

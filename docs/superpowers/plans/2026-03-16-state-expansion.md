@@ -138,7 +138,7 @@ def test_state_withholding_attributed_correctly() -> None:
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
+Run: `cd <repo>/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
 Expected: Some tests fail because _run_states() still has hardcoded GA logic (but GA tests may pass since the hardcoding happens to work for GA).
 
 - [ ] **Step 3: Generalize `_run_states()` in calculator.py**
@@ -208,12 +208,12 @@ def _run_states(self) -> list[StateReturnOutput]:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
+Run: `cd <repo>/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
 Expected: All tests PASS
 
 - [ ] **Step 5: Run full suite to verify backward compatibility**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && ruff check . && mypy . && pytest`
+Run: `cd <repo>/.worktrees/state-expansion && ruff check . && mypy . && pytest`
 Expected: All clean, all tests pass
 
 - [ ] **Step 6: Commit**
@@ -287,7 +287,7 @@ run = CalculationEngine(rule_pack, inputs, state_packs=active_state_packs).run()
 
 - [ ] **Step 3: Run tests**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && ruff check . && mypy . && pytest`
+Run: `cd <repo>/.worktrees/state-expansion && ruff check . && mypy . && pytest`
 Expected: All pass
 
 - [ ] **Step 4: Commit**
@@ -343,7 +343,7 @@ After the federal summary grid (after line 37, before the audit trace card), add
 
 - [ ] **Step 2: Run full suite**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && ruff check . && mypy . && pytest`
+Run: `cd <repo>/.worktrees/state-expansion && ruff check . && mypy . && pytest`
 
 - [ ] **Step 3: Commit**
 
@@ -446,12 +446,12 @@ rules:
 
 - [ ] **Step 3: Run tests**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
+Run: `cd <repo>/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
 Expected: All stub tests pass
 
 - [ ] **Step 4: Run full suite**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && ruff check . && mypy . && pytest`
+Run: `cd <repo>/.worktrees/state-expansion && ruff check . && mypy . && pytest`
 
 - [ ] **Step 5: Commit**
 
@@ -533,7 +533,7 @@ def test_ga_all_filing_statuses() -> None:
 
 - [ ] **Step 2: Run tests**
 
-Run: `cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
+Run: `cd <repo>/.worktrees/state-expansion && pytest tests/test_state_expansion.py -v`
 
 - [ ] **Step 3: Commit**
 
@@ -598,7 +598,7 @@ git commit -m "docs: add state authoring guide for contributors"
 - [ ] **Step 1: Run complete validation**
 
 ```bash
-cd /home/dill/Code_Projects/Tax_Co-Pilot/.worktrees/state-expansion
+cd <repo>/.worktrees/state-expansion
 ruff check . && mypy . && pytest
 ```
 

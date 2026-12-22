@@ -149,7 +149,7 @@ def test_sqlcipher_wrong_password(temp_db: Path) -> None:
         provider.create_connection(temp_db, "wrong_password", timeout=5.0)
 
 
-def test_migrate_to_sqlcipher(unencrypted_db: Path) -> None:
+def test_migrate_to_sqlcipher(unencrypted_db: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Test migrating unencrypted database to SQLCipher."""
     try:
         from pysqlcipher3 import dbapi2 as sqlcipher  # noqa: F401
@@ -172,6 +172,8 @@ def test_migrate_to_sqlcipher(unencrypted_db: Path) -> None:
     # Verify backup exists
     backup_path = unencrypted_db.with_suffix(".db.unencrypted.backup")
     assert backup_path.exists()
+    # The leftover plaintext copy is called out in the log, by file name only.
+    assert any("PLAINTEXT original is kept" in r.getMessage() for r in caplog.records)
 
     # Verify data integrity
     provider = SQLCipherProvider(kdf_iterations=100_000)

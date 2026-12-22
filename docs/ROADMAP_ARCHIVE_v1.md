@@ -45,7 +45,7 @@ This roadmap reflects the near-term plan for evolving Tax_Co-Pilot from MVP/alph
 
 **Goal:** Raise confidence in local-first data protection and operational safety.
 
-- ~~Implement encryption at rest for the local database.~~ *(Done — SQLCipher AES-256 with Fernet fallback, PBKDF2 key derivation.)*
+- ~~Implement encryption at rest for the local database.~~ *(Done — SQLCipher AES-256, PBKDF2 key derivation. Correction: the Fernet fallback mentioned in the original v1 text was never a working runtime backend and has been removed; SQLCipher is the only runtime backend.)*
 - ~~Add CI pipeline with automated linting, type checking, and testing.~~ *(Done — GitHub Actions with ruff, mypy, pytest, pip-audit.)*
 - Harden key-management workflow and rotation procedures.
 - Strengthen audit logging and trace tamper-evidence characteristics.

@@ -21,6 +21,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.config import config as encryption_config
@@ -46,6 +47,7 @@ from app.services.database import (
     save_return_run,
 )
 from app.services.encryption import DatabaseState, detect_encryption_state
+from app.services.error_text import validation_fields
 from app.services.form_mapper import map_return_run
 
 router = APIRouter(tags=["import-export"])
@@ -226,7 +228,10 @@ async def import_returns(request: Request) -> Response:
             imported += 1
         except Exception as exc:
             logger.warning("Bulk import: entry %d rejected: %s", idx, exc)
-            errors.append(f"Entry {idx}: {exc}")
+            if isinstance(exc, ValidationError):
+                errors.append(f"Entry {idx}: invalid value for: {validation_fields(exc)}")
+            else:
+                errors.append(f"Entry {idx}: could not be imported (see the log)")
 
     logger.info(
         "Bulk import complete: imported=%d, skipped_or_errors=%d", imported, len(errors)
@@ -241,6 +246,15 @@ async def import_returns(request: Request) -> Response:
 def backup_database() -> Response:
     if not DB_PATH.exists():
         return HTMLResponse("No database file found", status_code=404)
+    if (
+        encryption_config.enabled
+        and detect_encryption_state(DB_PATH) == DatabaseState.UNENCRYPTED
+    ):
+        # An encrypted file is safe to hand out locked (it is ciphertext); a
+        # plaintext file that has not been migrated yet is not.
+        locked_response = locked_database_response()
+        if locked_response is not None:
+            return locked_response
     try:
         with closing(get_connection()) as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
