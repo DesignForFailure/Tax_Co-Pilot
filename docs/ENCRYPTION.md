@@ -333,6 +333,14 @@ rejected, and only then stores the new password. If another program holds a
 write lock past 10 seconds, or any step fails, rotation reports failure, the
 old password stays the valid one and the keyring is not touched.
 
+If the check itself cannot be completed (a lock or an I/O error while opening
+the file with either key, or neither or both keys opening it), the app puts
+the old key back through its open connection and checks again a few times. If
+that still proves nothing, `/rotate-key` says the rotation may or may not have
+taken effect. The app keeps the old password for now and does not overwrite the
+saved one. Try unlocking with the old password and then with the new one, and
+do not rotate again until one of them opens the database.
+
 ### "Incorrect password or corrupted database"
 
 **Possible causes:**

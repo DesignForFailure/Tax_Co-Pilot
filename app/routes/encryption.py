@@ -27,6 +27,7 @@ from app.services.database import (
 from app.services.encryption import (
     DatabaseState,
     PasswordValidationError,
+    RotationIndeterminateError,
     describe_database_error,
     detect_encryption_state,
     migrate_to_encrypted,
@@ -238,6 +239,13 @@ async def rotate_key_submit(request: Request) -> RedirectResponse:
         logger.warning("Key rotation rejected: %s", exc)
         return RedirectResponse(
             url=f"/rotate-key?error={urllib.parse.quote_plus(str(exc))}",
+            status_code=303,
+        )
+    except RotationIndeterminateError as exc:
+        # Neither key was proven: keep the cached and saved password as they are.
+        logger.critical("Key rotation outcome unproven; stored password left unchanged")
+        return RedirectResponse(
+            url=f"/rotate-key?error={urllib.parse.quote_plus(describe_database_error(exc))}",
             status_code=303,
         )
     except Exception as exc:

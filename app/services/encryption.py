@@ -36,6 +36,7 @@ import hashlib
 import os
 import re
 import sqlite3
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import closing
@@ -143,28 +144,65 @@ def _key_opens(path: Path, password: str) -> bool:
         conn.close()
 
 
-def _verify_rotation(path: Path, old_password: str, new_password: str) -> None:
-    """Prove the rekey took effect: the new key opens the file and the old one does not."""
-    if not _key_opens(path, new_password):
-        if _key_opens(path, old_password):
-            # PRAGMA rekey returns without error when another connection holds
-            # a write lock past the timeout; nothing was re-encrypted.
-            raise DatabaseBusyError(
-                "Key rotation did not take effect: the database is locked by "
-                "another connection and is still under the old key."
-            )
-        raise DatabaseDamagedError("Neither the old nor the new key opens the database.")
-    if _key_opens(path, old_password):
-        raise RuntimeError("Key rotation did not take effect: the old key still opens the database.")
+# After a rekey whose outcome cannot be read straight away (a probe hit a lock
+# or an I/O error), re-probe this many extra times, this long apart.
+_PROBE_RETRIES = 2
+_PROBE_RETRY_DELAY_S = 0.5
+
+
+class _Rotation(Enum):
+    """What the file proves about a rekey: which of the two keys opens it."""
+
+    ROTATED = "rotated"  # new key opens, old key refused
+    NOT_ROTATED = "not_rotated"  # old key opens, new key refused
+    INDETERMINATE = "indeterminate"  # a probe raised, both open, or neither opens
+
+
+def _probe(path: Path, password: str) -> tuple[bool | None, Exception | None]:
+    """(opens, None) when proven, or (None, the error) when the probe itself failed."""
+    try:
+        return _key_opens(path, password), None
+    except Exception as exc:
+        logger.warning("Key probe failed (%s)", type(exc).__name__)
+        return None, exc
+
+
+def _prove_rotation(
+    path: Path, old_password: str, new_password: str, retries: int = 0
+) -> tuple[_Rotation, Exception | None]:
+    """Classify the file from fresh connections; retry only when a probe itself raised."""
+    first_error: Exception | None = None
+    for attempt in range(retries + 1):
+        new_opens, new_err = _probe(path, new_password)
+        old_opens, old_err = _probe(path, old_password)
+        first_error = first_error or new_err or old_err
+        if new_opens is True and old_opens is False:
+            return _Rotation.ROTATED, first_error
+        if new_opens is False and old_opens is True:
+            return _Rotation.NOT_ROTATED, first_error
+        if new_err is None and old_err is None:
+            break  # both open or neither opens: waiting will not change that
+        if attempt < retries:
+            time.sleep(_PROBE_RETRY_DELAY_S)
+    return _Rotation.INDETERMINATE, first_error
 
 
 def rotate_key(old_password: str, new_password: str) -> None:
     """Re-encrypt the database with a new password using SQLCipher PRAGMA rekey.
 
-    Requires SQLCipher. The database must already be encrypted. All or nothing:
-    after the rekey a fresh connection must open the file with the new key and
-    the old key must be rejected, otherwise this raises and (best effort) puts
-    the old key back. Callers store or discard a key only after it returns.
+    Requires SQLCipher. The database must already be encrypted. After the rekey
+    fresh connections decide the outcome, and it ends in exactly one state:
+
+    * proven rotated (new key opens, old refused): returns; callers then store
+      the new key;
+    * proven not rotated (old key opens, new refused): raises the failure; the
+      old key stays the valid one;
+    * indeterminate (a probe raised, both open, or neither opens): the old key
+      is put back through the still-open connection, the file is probed again
+      with a short bounded retry, and if that does not prove one of the two
+      states above RotationIndeterminateError is raised.
+
+    Callers store or discard a key only after this returns or raises.
     """
     try:
         from pysqlcipher3 import dbapi2 as sqlcipher  # noqa: F401
@@ -178,29 +216,59 @@ def rotate_key(old_password: str, new_password: str) -> None:
     try:
         # Verify old key works
         conn.execute("SELECT count(*) FROM sqlite_master")
+        rekey_error: BaseException | None = None
         try:
             conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(new_password)}'\"")
-            _verify_rotation(DB_PATH, old_password, new_password)
-        except BaseException:
-            _restore_old_key(conn, DB_PATH, old_password)
-            raise
-    except Exception:
-        logger.error("Key rotation failed", exc_info=True)
+        except BaseException as exc:
+            rekey_error = exc
+        _settle_rotation(conn, DB_PATH, old_password, new_password, rekey_error)
+    except Exception as exc:
+        if isinstance(exc, RotationIndeterminateError):
+            logger.critical("Key rotation outcome could not be proven")
+        else:
+            logger.error("Key rotation failed", exc_info=True)
         raise
     finally:
         conn.close()
     logger.info("Key rotation succeeded")
 
 
-def _restore_old_key(conn: Any, path: Path, old_password: str) -> None:
-    """After a failed rotation, make sure the old key is the one that opens the file."""
+def _settle_rotation(
+    conn: Any,
+    path: Path,
+    old_password: str,
+    new_password: str,
+    rekey_error: BaseException | None,
+) -> None:
+    """Return if proven rotated; raise if proven not rotated or indeterminate."""
+    state, probe_error = _prove_rotation(path, old_password, new_password)
+    if state is _Rotation.ROTATED:
+        if rekey_error is not None:
+            logger.warning("Rekey reported an error but the new key is proven in place")
+        return
+    if state is _Rotation.NOT_ROTATED:
+        # PRAGMA rekey returns without error when another connection holds a
+        # write lock past the timeout; nothing was re-encrypted.
+        raise rekey_error or DatabaseBusyError(
+            "Key rotation did not take effect: the database is locked by "
+            "another connection and is still under the old key."
+        )
+
+    logger.error("Key rotation outcome unproven; putting the old key back")
     try:
-        if not _key_opens(path, old_password):
-            conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(old_password)}'\"")
-            if not _key_opens(path, old_password):
-                logger.critical("Key rotation failed and the old key could not be restored")
-    except Exception:
-        logger.critical("Key rotation failed and restoring the old key failed", exc_info=True)
+        conn.execute(f"PRAGMA rekey = \"x'{_hex_encode_key(old_password)}'\"")
+    except Exception as exc:
+        logger.error("Putting the old key back failed (%s)", type(exc).__name__)
+    state, later_error = _prove_rotation(path, old_password, new_password, _PROBE_RETRIES)
+    if state is _Rotation.ROTATED:
+        logger.warning("New key proven in place after the old key could not be restored")
+        return
+    if state is _Rotation.NOT_ROTATED:
+        cause = rekey_error or probe_error or later_error
+        raise cause or DatabaseBusyError("Key rotation did not take effect.")
+    raise RotationIndeterminateError(
+        "Key rotation outcome could not be proven by either key."
+    ) from (rekey_error or probe_error or later_error)
 
 
 # Shown verbatim on /unlock and quoted in docs/ENCRYPTION.md; a test keeps the
@@ -237,6 +305,12 @@ _COMPONENT_LOAD_FAILED_MESSAGE = (
     "A required component could not be loaded. See the application log for details."
 )
 _GENERIC_FAILURE_MESSAGE = "Unlock failed. See the application log for details."
+ROTATION_INDETERMINATE_MESSAGE = (
+    "Key rotation may or may not have taken effect. The application keeps the "
+    "old password for now and has not overwritten the saved one. Try unlocking "
+    "with the old password and then with the new one. Do not rotate the key "
+    "again until one of them opens the database."
+)
 
 
 # SQLite/SQLCipher wording for a file that is not readable as a database (also
@@ -257,6 +331,12 @@ class DatabaseBusyError(DatabaseStateError):
     """The database is locked by another connection."""
 
     public_message = _DB_LOCKED_MESSAGE
+
+
+class RotationIndeterminateError(DatabaseStateError):
+    """After a rekey neither key could be proven to be the one that opens the file."""
+
+    public_message = ROTATION_INDETERMINATE_MESSAGE
 
 
 class DatabaseDamagedError(DatabaseStateError):
