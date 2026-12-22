@@ -16,6 +16,7 @@ from app.engine.whatif import WhatIfEngine
 from app.models.domain import ReturnRun
 from app.route_helpers.csrf import get_csrf_token, verify_csrf
 from app.route_helpers.db_state import (
+    database_error_response,
     database_locked,
     load_latest_run,
     load_run_from_row,
@@ -29,6 +30,7 @@ from app.route_helpers.pack_cache import (
     get_state_packs,
 )
 from app.services.database import list_return_runs, save_return_run
+from app.services.error_text import public_value_error
 from app.services.rule_pack_editor import _pack_path
 from app.services.rule_pack_editor import list_all_packs as list_rule_packs
 
@@ -45,7 +47,7 @@ def home(request: Request) -> Response:
     try:
         locked = database_locked()
     except RuntimeError as exc:
-        return HTMLResponse(str(exc), status_code=500)
+        return database_error_response(exc)
 
     recent_runs: list[dict[str, Any]] = []
     latest_run: ReturnRun | None = None
@@ -178,7 +180,7 @@ async def calculate_submit(request: Request) -> Response:
                 "default_year": default_year,
                 "default_filing": str(fd.get("filing_status", "")),
                 "pack_variants": list_rule_packs(),
-                "error": str(exc),
+                "error": public_value_error(exc),
             },
             status_code=400,
         )
@@ -222,7 +224,7 @@ async def whatif_submit(request: Request) -> Response:
             context["comparison"] = engine.compare_filing_status(inputs)
         context["selected_year"] = inputs.tax_year
     except ValueError as exc:
-        context["error"] = str(exc)
+        context["error"] = public_value_error(exc)
         status_code = 400
 
     response = _templates(request).TemplateResponse(

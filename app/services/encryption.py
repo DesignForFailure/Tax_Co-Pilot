@@ -141,6 +141,85 @@ def rotate_key(old_password: str, new_password: str) -> None:
 SQLCIPHER_MISSING_MESSAGE = (
     "SQLCipher runtime support is required but pysqlcipher3 is not installed."
 )
+SQLCIPHER_LOAD_FAILED_MESSAGE = (
+    "SQLCipher support is installed but could not be loaded (for example a "
+    "missing system library). See the application log for details."
+)
+PYTHON_LAYER_UNSUPPORTED_MESSAGE = (
+    "Python-layer encrypted databases are unsupported at runtime. "
+    "Migrate to SQLCipher encryption."
+)
+_WRONG_PASSWORD_MESSAGE = "Incorrect password or corrupted database"
+_DB_UNREADABLE_MESSAGE = (
+    "The database file is missing or cannot be read. Check that it exists and "
+    "that this app may read and write it."
+)
+_DB_DAMAGED_MESSAGE = (
+    "The database file is damaged or is not a database. Restore from a "
+    "backup; see the application log for details."
+)
+_COMPONENT_LOAD_FAILED_MESSAGE = (
+    "A required component could not be loaded. See the application log for details."
+)
+_GENERIC_FAILURE_MESSAGE = "Unlock failed. See the application log for details."
+
+
+class DatabaseStateError(RuntimeError):
+    """A database-state failure whose ``public_message`` is safe to show a user.
+
+    ``str(exc)`` may name the database path; it belongs in the log only.
+    """
+
+    public_message = _GENERIC_FAILURE_MESSAGE
+
+
+class DatabaseBusyError(DatabaseStateError):
+    """The database is locked by another connection."""
+
+    public_message = "The database is busy (in use by another connection). Retry in a moment."
+
+
+class DatabaseDamagedError(DatabaseStateError):
+    """The database has a SQLite header but cannot be read."""
+
+    public_message = _DB_DAMAGED_MESSAGE
+
+
+class PythonLayerEncryptionError(DatabaseStateError):
+    """The database uses the unsupported Python-layer encryption."""
+
+    public_message = PYTHON_LAYER_UNSUPPORTED_MESSAGE
+
+
+def describe_database_error(exc: BaseException) -> str:
+    """Return a fixed, user-safe sentence for a database failure class.
+
+    Never includes exception text, so no path, exception class name or key
+    material reaches a page; the caller logs the exception itself.
+    """
+    if isinstance(exc, DatabaseStateError):
+        return exc.public_message
+    if isinstance(exc, ImportError):
+        # Walk the chain: wrappers re-raise ImportError with new text.
+        chain: list[BaseException] = []
+        cur: BaseException | None = exc
+        while cur is not None and cur not in chain:
+            chain.append(cur)
+            cur = cur.__cause__ or cur.__context__
+        if any(
+            isinstance(c, ModuleNotFoundError) and c.name == "pysqlcipher3" for c in chain
+        ):
+            return SQLCIPHER_MISSING_MESSAGE
+        if any("sqlcipher" in f"{c} {getattr(c, 'name', '')}".lower() for c in chain):
+            return SQLCIPHER_LOAD_FAILED_MESSAGE
+        return _COMPONENT_LOAD_FAILED_MESSAGE
+    if isinstance(exc, OSError):
+        return _DB_UNREADABLE_MESSAGE
+    if any(c.__name__ == "DatabaseError" for c in type(exc).__mro__):
+        return _DB_DAMAGED_MESSAGE
+    if isinstance(exc, ValueError):
+        return _WRONG_PASSWORD_MESSAGE
+    return _GENERIC_FAILURE_MESSAGE
 
 
 class DatabaseState(Enum):
@@ -245,7 +324,7 @@ def _detect_encryption_state(db_path: Path) -> DatabaseState:
         # would be catastrophic advice.
         message = str(exc).lower()
         if "locked" in message or "busy" in message:
-            raise RuntimeError(
+            raise DatabaseBusyError(
                 f"Database at {db_path} is busy (locked by another "
                 "connection). Retry in a moment."
             ) from exc
@@ -255,7 +334,7 @@ def _detect_encryption_state(db_path: Path) -> DatabaseState:
             with open(db_path, "rb") as f:
                 header = f.read(16)
             if header.startswith(b"SQLite format 3\x00"):
-                raise RuntimeError(
+                raise DatabaseDamagedError(
                     f"Database at {db_path} appears corrupted "
                     "(has SQLite header but cannot be read). "
                     "Restore from a backup or delete the file to start fresh."

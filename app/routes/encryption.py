@@ -25,9 +25,9 @@ from app.services.database import (
     verify_chain,
 )
 from app.services.encryption import (
-    SQLCIPHER_MISSING_MESSAGE,
     DatabaseState,
     PasswordValidationError,
+    describe_database_error,
     detect_encryption_state,
     migrate_to_encrypted,
     rotate_key,
@@ -160,24 +160,15 @@ def unlock_submit(
             url=f"/unlock?error={urllib.parse.quote_plus(str(exc)[:100])}",
             status_code=303,
         )
-    except ValueError:
-        logger.warning("Database unlock failed: incorrect password or corrupted database")
-        return RedirectResponse(
-            url=f"/unlock?error={urllib.parse.quote_plus('Incorrect password or corrupted database')}",
-            status_code=303,
-        )
-    except ImportError:
-        # The fixed message tells the user what to install; a truncated
-        # exception string would cut it off mid-word.
-        logger.warning("Database unlock failed: pysqlcipher3 is not installed")
-        return RedirectResponse(
-            url=f"/unlock?error={urllib.parse.quote_plus(SQLCIPHER_MISSING_MESSAGE)}",
-            status_code=303,
-        )
     except Exception as exc:
-        logger.exception("Database unlock failed")
+        # The page gets a fixed sentence for the failure class; the detail
+        # (which may name the database path) goes to the log only.
+        if isinstance(exc, ValueError):
+            logger.warning("Database unlock failed: incorrect password or corrupted database")
+        else:
+            logger.exception("Database unlock failed (%s)", type(exc).__name__)
         return RedirectResponse(
-            url=f"/unlock?error={urllib.parse.quote_plus(f'Unlock failed: {str(exc)[:50]}')}",
+            url=f"/unlock?error={urllib.parse.quote_plus(describe_database_error(exc))}",
             status_code=303,
         )
 
@@ -243,10 +234,16 @@ async def rotate_key_submit(request: Request) -> RedirectResponse:
             url=f"/rotate-key?success={urllib.parse.quote_plus('Key rotated successfully')}",
             status_code=303,
         )
+    except PasswordValidationError as exc:
+        logger.warning("Key rotation rejected: %s", exc)
+        return RedirectResponse(
+            url=f"/rotate-key?error={urllib.parse.quote_plus(str(exc))}",
+            status_code=303,
+        )
     except Exception as exc:
         logger.exception("Key rotation request failed")
         return RedirectResponse(
-            url=f"/rotate-key?error={urllib.parse.quote_plus(str(exc)[:100])}",
+            url=f"/rotate-key?error={urllib.parse.quote_plus(describe_database_error(exc))}",
             status_code=303,
         )
 

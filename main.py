@@ -24,13 +24,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
 from app.route_helpers.db_state import startup
+from app.route_helpers.errors import value_error_response
 from app.route_helpers.pack_cache import warm_caches
 from app.routes import (
     calculate_router,
@@ -95,5 +95,5 @@ app.include_router(encryption_router)
 app.include_router(rule_packs_router)
 
 @app.exception_handler(ValueError)
-def value_error_handler(request: Request, exc: ValueError) -> PlainTextResponse:
-    return PlainTextResponse(str(exc), status_code=400)
+def value_error_handler(request: Request, exc: ValueError) -> Response:
+    return value_error_response(request, exc)

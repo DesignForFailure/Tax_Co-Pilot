@@ -21,6 +21,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.config import config as encryption_config
@@ -46,6 +47,7 @@ from app.services.database import (
     save_return_run,
 )
 from app.services.encryption import DatabaseState, detect_encryption_state
+from app.services.error_text import validation_fields
 from app.services.form_mapper import map_return_run
 
 router = APIRouter(tags=["import-export"])
@@ -226,7 +228,10 @@ async def import_returns(request: Request) -> Response:
             imported += 1
         except Exception as exc:
             logger.warning("Bulk import: entry %d rejected: %s", idx, exc)
-            errors.append(f"Entry {idx}: {exc}")
+            if isinstance(exc, ValidationError):
+                errors.append(f"Entry {idx}: invalid value for: {validation_fields(exc)}")
+            else:
+                errors.append(f"Entry {idx}: could not be imported (see the log)")
 
     logger.info(
         "Bulk import complete: imported=%d, skipped_or_errors=%d", imported, len(errors)

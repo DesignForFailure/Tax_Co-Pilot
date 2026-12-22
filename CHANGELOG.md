@@ -24,6 +24,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `constraints.txt` refresh is documented (see `CONTRIBUTING.md`); Dependabot does not update it.
 
 ### Security
+- **No exception text on pages.** `/unlock` and `/rotate-key` used to show the first 50 or 100 characters of the exception, which in a real run was the database folder path. They now show one fixed sentence per failure class (wrong password, file missing or unreadable, database damaged, SQLCipher not installed, SQLCipher failed to load, anything else); the detail goes to the log only. The "database busy/damaged" and unsupported-encryption error pages, the bulk-import and CSV line errors, the global 400 handler and the rule-pack editor messages no longer carry pydantic text or directory paths. Messages written by our own validators (for example `Invalid money value: 'abc'`) are unchanged. Tests in `tests/test_error_text_leaks.py`.
+- `/unlock` no longer calls every `ImportError` "pysqlcipher3 is not installed": a module that is not installed and one that failed to load (for example a missing `libsqlcipher`) are worded differently, and unrelated import failures say a component could not be loaded.
 - `/docs`, `/redoc` and `/openapi.json` are disabled (they referenced CDN assets blocked by the CSP and exposed the route map).
 - `verify_csrf` also rejects a request whose `Origin` (or `Referer`) host and port differ from the `Host` it arrived on, because cookies are not port-isolated on localhost.
 - The direct `cryptography` dependency is removed; the unreachable legacy PBKDF2 helper uses `hashlib.pbkdf2_hmac` (verified byte-identical, known-answer test added). `cryptography` is still installed on Linux through `keyring`.

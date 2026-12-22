@@ -319,6 +319,12 @@ If you need an unencrypted backup:
 
 ## Troubleshooting
 
+Unlock and key-rotation errors on the page are fixed sentences, one per
+failure class: wrong password, database file missing or unreadable, database
+damaged, SQLCipher not installed, SQLCipher installed but failed to load (for
+example a missing system library), and a general "see the log" message. The
+detail, including any path, is written to the application log only.
+
 ### "Incorrect password or corrupted database"
 
 **Possible causes:**

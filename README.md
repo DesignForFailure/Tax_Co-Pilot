@@ -301,6 +301,7 @@ Tax_Co-Pilot/
 │   │   ├── __init__.py
 │   │   ├── csrf.py
 │   │   ├── db_state.py
+│   │   ├── errors.py
 │   │   ├── form_parsing.py
 │   │   └── pack_cache.py
 │   ├── routes/
@@ -318,6 +319,7 @@ Tax_Co-Pilot/
 │   │   ├── csv_import.py
 │   │   ├── database.py
 │   │   ├── encryption.py
+│   │   ├── error_text.py
 │   │   ├── form_mapper.py
 │   │   ├── ref_catalog.py
 │   │   └── rule_pack_editor.py
@@ -512,6 +514,7 @@ Tax_Co-Pilot/
     ├── test_encryption_fail_closed.py
     ├── test_engine_hardening.py
     ├── test_error_paths.py
+    ├── test_error_text_leaks.py
     ├── test_federal_corrections.py
     ├── test_forms.py
     ├── test_golden.py

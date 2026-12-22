@@ -146,12 +146,15 @@ def _read_yaml(path: Path) -> dict[str, Any]:
         with path.open("r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
     except FileNotFoundError as e:
-        raise RulePackError(f"Missing rule pack file: {path}") from e
+        raise RulePackError(f"Missing rule pack file: {path.name}") from e
     except yaml.YAMLError as e:
-        raise RulePackError(f"Invalid YAML in {path}: {e}") from e
+        # PyYAML's text embeds the full file path; show the file name only.
+        raise RulePackError(
+            f"Invalid YAML in {path.name}: {str(e).replace(str(path), path.name)}"
+        ) from e
 
     if not isinstance(data, dict):
-        raise RulePackError(f"Top-level YAML must be a mapping in {path}")
+        raise RulePackError(f"Top-level YAML must be a mapping in {path.name}")
     return data
 
 
@@ -171,7 +174,7 @@ def _resolve_pack_file(pack_dir: Path, canonical_name: str, pattern_suffix: str)
         return candidates[0]
     if not candidates:
         raise RulePackError(
-            f"Missing rule pack file: expected {canonical} or one '*_{pattern_suffix}.yaml' file"
+            f"Missing rule pack file: expected {canonical_name} or one '*_{pattern_suffix}.yaml' file"
         )
     raise RulePackError(
         f"Ambiguous rule pack file for {canonical_name}: found {', '.join(p.name for p in candidates)}"

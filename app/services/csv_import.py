@@ -33,10 +33,11 @@ from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.log import get_logger
 from app.models.domain import Form1099BData, Form1099DIVData, Form1099INTData, W2Data
+from app.services.error_text import validation_fields
 
 logger = get_logger(__name__)
 
@@ -135,7 +136,8 @@ def import_csv(csv_text: str, record_type: str) -> tuple[list[BaseModel], list[s
             except StopIteration:
                 return
             except csv.Error as exc:
-                errors.append(f"CSV structure error (malformed or oversized field): {exc}")
+                logger.debug("CSV import: structure error: %s", exc)
+                errors.append("CSV structure error (malformed or oversized field)")
                 return
 
     for idx, row in _rows():
@@ -205,6 +207,11 @@ def import_csv(csv_text: str, record_type: str) -> tuple[list[BaseModel], list[s
                 raise ValueError(f"Unsupported record_type: {record_type}")
         except Exception as e:
             logger.debug("CSV import: line %d rejected: %s", idx, e)
-            errors.append(f"Line {idx}: {e}")
+            if isinstance(e, ValidationError):
+                errors.append(f"Line {idx}: invalid value for: {validation_fields(e)}")
+            elif isinstance(e, ValueError):
+                errors.append(f"Line {idx}: {e}")  # our own validators; user-written text
+            else:
+                errors.append(f"Line {idx}: could not be read")
 
     return records, errors
