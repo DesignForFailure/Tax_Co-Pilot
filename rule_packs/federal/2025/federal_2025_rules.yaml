@@ -19,9 +19,9 @@
 # Source authority:
 #   - IRS Revenue Procedure 2024-40 (inflation adjustments for TY 2025)
 #   - One Big Beautiful Bill Act (P.L. 119-21), signed July 4, 2025
-#     * Standard deduction increase: Sec. 110001
-#     * SALT cap increase to $40,000: Sec. 110004
-#     * CTC increase to $2,200: Sec. 110101
+#     * Standard deduction increase: Sec. 70102
+#     * SALT cap increase to $40,000: Sec. 70120
+#     * CTC increase to $2,200: Sec. 70104
 #   - IRS Revenue Procedure 2024-25 (HSA limits for 2025)
 #   - IRS Publication 17 (2025)
 # =============================================================================
@@ -33,7 +33,7 @@ constants:
     mfs: "-1500"
     hoh: "-3000"
     qss: "-3000"
-  # Source: OBBBA Sec. 110001 + Rev. Proc. 2024-40
+  # Source: Rev. Proc. 2024-40
   ltcg_threshold_0:
     single: "48350"
     mfj: "96700"
@@ -108,7 +108,7 @@ constants:
       hoh: "4300"
       qss: "8550"
 
-  # Source: OBBBA Sec. 110004
+  # Source: OBBBA Sec. 70120
   # Base cap: $40,000 ($20,000 MFS) for 2025-2029
   # Phaseout: 30% of (MAGI - threshold), floor $10,000
   itemized_limits:
@@ -131,7 +131,7 @@ constants:
       hoh: "500000"
       qss: "500000"
 
-  # Source: OBBBA Sec. 110101
+  # Source: OBBBA Sec. 70104
   ctc_phaseout_threshold:
     single: "200000"
     mfj: "400000"
