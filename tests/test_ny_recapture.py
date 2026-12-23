@@ -51,6 +51,7 @@ def _run(
     yonkers: bool = False,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=filing_status,
         taxpayers=[

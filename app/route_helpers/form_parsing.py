@@ -616,6 +616,7 @@ def _situation_fields(fd: FormData, prefix: str) -> dict[str, Any]:
         "qualified_tips": form_money(fd, f"{prefix}_tips"),
         "qualified_overtime": form_money(fd, f"{prefix}_overtime"),
         "tin_type": TinType(str(fd.get(f"{prefix}_tin", "") or "ssn")),
+        "domicile_state": form_str(fd, f"{prefix}_domicile").upper(),
         "residency_status": ResidencyStatus(
             str(fd.get(f"{prefix}_residency", "") or "citizen_or_resident")
         ),
@@ -683,6 +684,7 @@ def taxpayer_has_form_data(taxpayer: Taxpayer) -> bool:
         or taxpayer.qualified_tips != 0
         or taxpayer.qualified_overtime != 0
         or taxpayer.tin_type != TinType.SSN
+        or taxpayer.domicile_state != ""
         or taxpayer.residency_status != ResidencyStatus.CITIZEN_OR_RESIDENT
     )
 
@@ -704,8 +706,8 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
     has_spouse_data = taxpayer_has_form_data(spouse)
 
     if filing_status == FilingStatus.MFJ:
-        if has_spouse_data:
-            taxpayers.append(spouse)
+        # A joint return always has two people, even if one has no income.
+        taxpayers.append(spouse)
     elif has_spouse_data:
         # The spouse section stays in the DOM when the status dropdown
         # changes; silently dropping its income/withholding would save a
@@ -788,6 +790,7 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         spouse_covered_by_retirement_plan=str(fd.get("spouse_plan", "")) == "1",
         lived_apart_all_year=str(fd.get("lived_apart", "")) == "1",
         can_be_claimed_as_dependent=str(fd.get("claimed_dependent", "")) == "1",
+        eic_only_children=_form_count(fd, "eic_only_children", "EIC-only children"),
         qualifying_children_under_6=_form_count(
             fd, "children_under_6", "Children under 6"
         ),

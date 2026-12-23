@@ -74,6 +74,7 @@ def _run(
     if filing_status == FilingStatus.MFJ:
         taxpayers.append(Taxpayer(role=TaxpayerRole.SPOUSE, first_name="Pat", last_name="Vector"))
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=year,
         filing_status=filing_status,
         taxpayers=taxpayers,

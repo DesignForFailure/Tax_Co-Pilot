@@ -54,6 +54,7 @@ def _run(
     llc: str = "0",
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         llc_expenses=Decimal(llc),
@@ -109,7 +110,7 @@ def test_aotc_multiple_students_stack() -> None:
 
 
 def test_aotc_nonrefundable_part_reduces_tax() -> None:
-    """Single, $50k, $4k expenses: tax 4,016 − 1,500 nonrefundable = 2,519;
+    """Single, $50k, $4k expenses: Tax Table tax 4,019 − 1,500 nonrefundable = 2,519;
     the $1,000 refundable part then reduces the balance due to 1,519."""
     e, run = _run(FED_2024, FilingStatus.SINGLE, "50000", ["4000"])
     assert e.resolved["fed.2024.tax.after_credits"] == Decimal("2519")

@@ -245,6 +245,9 @@ class TaxReturnInput(BaseModel):
     can_be_claimed_as_dependent: bool = False
     # 2021 (American Rescue Plan). qualifying_children for 2021 includes
     # 17-year-olds. None = not stated, which the 2021 calculation refuses.
+    # Children who count for the EIC but not the child tax credit (students
+    # aged 18-23, or permanently disabled at any age).
+    eic_only_children: int = Field(default=0, ge=0)
     qualifying_children_under_6: int = Field(default=0, ge=0)
     advance_child_tax_credit: Decimal | None = None  # Letter 6419
     economic_impact_payment_3: Decimal | None = None  # Letter 6475

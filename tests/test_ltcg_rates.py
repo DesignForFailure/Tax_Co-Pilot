@@ -149,7 +149,7 @@ def test_mixed_short_and_long_term_gains() -> None:
         [_gain("10000", True), _gain("5000", False)],
     )
     assert e.resolved["fed.2024.income.preferential"] == Decimal("10000")
-    # Taxable 50,400; ordinary 40,400 → 1,160 + 12% × 28,800 = 4,619.
+    # Taxable 50,400; ordinary 40,400 → 1,160 + 12% × 28,800 = 4,616; Tax Table 4,619.
     assert e.resolved["fed.2024.tax.ordinary"] == Decimal("4619")
     # 0% ceiling leaves 6,625 free; 3,375 at 15% = 506.25 → 506.
     assert e.resolved["fed.2024.tax.ltcg"] == Decimal("506")
@@ -199,7 +199,7 @@ def test_qualified_dividends_get_preferential_treatment() -> None:
     # Taxable 30,400; preferential 3,000 (all under the 0% ceiling).
     assert e.resolved["fed.2024.income.preferential"] == Decimal("3000")
     assert e.resolved["fed.2024.tax.ltcg"] == Decimal("0")
-    # Ordinary 27,400 → 1,160 + 12% × 15,800 = 3,059.
+    # Ordinary 27,400 → 1,160 + 12% × 15,800 = 3,056; Tax Table 3,059.
     assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("3059")
 
 

@@ -48,7 +48,7 @@ def test_single_w2_mfj() -> None:
     Wages: $85,000. Withheld: $12,000.
     Standard deduction (MFJ 2024): $29,200
     Taxable income: $55,800
-    Tax: 10% on $23,200 = $2,320 + 12% on $32,600 = $3,912 → $6,235
+    Tax: 10% on $23,200 = $2,320 + 12% on $32,600 = $3,912 = $6,232; Tax Table: $6,235
     Refund: $12,000 - $6,235 = $5,765
     """
     inputs = TaxReturnInput(
@@ -85,7 +85,7 @@ def test_single_filing() -> None:
     """Single filing, $50k wages.
 
     Standard deduction: $14,600. Taxable: $35,400.
-    Tax: 10% on $11,600 = $1,160 + 12% on $23,800 = $2,856 → $4,019
+    Tax: 10% on $11,600 = $1,160 + 12% on $23,800 = $2,856 = $4,016; Tax Table: $4,019
     """
     inputs = TaxReturnInput(
         tax_year=2024,
@@ -116,7 +116,7 @@ def test_with_capital_gains() -> None:
     """W-2 + crypto gain. Wages $85k + $700 net gain. MFJ.
 
     Gross: $85,700. Taxable: $56,500.
-    Tax: 10% on $23,200 = $2,320 + 12% on $33,300 = $3,996 → $6,319
+    Tax: 10% on $23,200 = $2,320 + 12% on $33,300 = $3,996 = $6,316; Tax Table: $6,319
     """
     inputs = TaxReturnInput(
         tax_year=2024,
@@ -297,6 +297,16 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.credits.saver.rate",
         "fed.2024.credits.saver.final",
         "fed.2024.credits.care.eligible",
+        "fed.2024.adjustments.ira_cov_lower_status",
+        "fed.2024.adjustments.ira_cov_lower_single",
+        "fed.2024.adjustments.ira_cov_upper_status",
+        "fed.2024.adjustments.ira_cov_upper_single",
+        "fed.2024.adjustments.ira_sp_rule_status",
+        "fed.2024.credits.eic.earned_income_elected_first",
+        "fed.2024.credits.eic.earned_income_elected_second",
+        "fed.2024.credits.eic.tentative_first",
+        "fed.2024.credits.eic.tentative_second",
+        "fed.2024.credits.care.status_ok",
         "fed.2024.credits.edu.phaseout_lower",
         "fed.2024.credits.edu.phaseout_upper",
         "fed.2024.credits.edu.eligible",

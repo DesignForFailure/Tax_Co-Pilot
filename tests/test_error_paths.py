@@ -128,6 +128,7 @@ def test_calculate_mfs_ignores_empty_hidden_spouse_rows() -> None:
     form = {
         **_BASE_FORM,
         "filing_status": "mfs",
+        "community_allocated": "1",
         "s_w2_0_employer": "",
         "s_w2_0_wages": "",
         "s_w2_0_federal_withheld": "",

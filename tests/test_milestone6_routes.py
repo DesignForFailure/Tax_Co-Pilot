@@ -79,6 +79,7 @@ def test_whatif_get_renders_form() -> None:
 def test_whatif_post_returns_comparison() -> None:
     client = _client()
     form = dict(_BASE_FORM)
+    form["community_allocated"] = "1"
     form["csrf_token"] = CSRF
     r = client.post("/whatif", data=form)
     assert r.status_code == 200

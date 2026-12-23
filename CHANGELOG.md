@@ -29,6 +29,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - No limited standard deduction for dependents, and none of zero when a separate-filing spouse itemizes.
 - Married filing separately and living apart all year did not use the single Social Security benefit thresholds.
 - 2025 lacked the tips, overtime, car loan interest and senior deductions.
+- 2025 state and local tax limit for married filing separately is halved after the phaseout, not before.
+- 2021 refundable child tax credit counted the unusable part of the other-dependent credit.
+- Head of household with a nonresident spouse received the earned income and dependent care credits.
+- Married filing separately and living apart all year did not use the single IRA phaseout.
+- The earned income credit was given without a US main home.
+- The capital loss carryover was reduced even when the loss saved no tax.
+- Tips and overtime now count only for a recipient with a Social Security number; a joint return from the web form always has two people; each spouse chooses the combat pay election separately; students and disabled adult children can be entered for the earned income credit.
+- The community property question is now also asked when the state is blank and for head of household with a nonresident spouse, and follows IRC 879.
 
 ### Corrected
 - **Correction to the 1.0.0 entry below.** That entry describes the release as "verified by 695 tests with every tax parameter source-checked". The repository does not record a source for each figure: the rule-pack manifests have no source or citation field, and source comments appear only in some rule-pack files (for example the 2025 federal pack and the Georgia packs), not for every figure. The 1.0.0 entry is left unchanged as history. Please check the figures that matter to you against the official sources for that tax year (IRS Revenue Procedures, form instructions and publications, and each state's revenue department), as described under "Rule Pack Sources" in `README.md`. This line says what the repository records; it does not say any figure is wrong. No rule-pack file or checksum changed.

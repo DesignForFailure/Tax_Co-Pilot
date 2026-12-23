@@ -179,6 +179,19 @@ constants:
       mfs: "85000"
       hoh: "85000"
       qss: "85000"
+  ira_apart_phaseout:
+    lower:
+      single: "68000"
+      mfj: "68000"
+      mfs: "68000"
+      hoh: "68000"
+      qss: "68000"
+    upper:
+      single: "78000"
+      mfj: "78000"
+      mfs: "78000"
+      hoh: "78000"
+      qss: "78000"
   ira_covered_phaseout:
     lower:
       single: "68000"
@@ -567,19 +580,59 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
-  - id: "fed.2022.adjustments.ira_cov_lower"
+  - id: "fed.2022.adjustments.ira_cov_lower_status"
     description: "IRA phaseout start for an active plan participant (IRC 219(g))"
     form_line: "IRA Deduction Worksheet"
     type: "lookup"
     table: "constants.ira_covered_phaseout.lower"
     key: { ref: "input.filing_status" }
 
-  - id: "fed.2022.adjustments.ira_cov_upper"
+  - id: "fed.2022.adjustments.ira_cov_lower_single"
+    description: "Single IRA phaseout lower bound, for filers living apart"
+    form_line: "Pub. 590-A"
+    type: "lookup"
+    table: "constants.ira_apart_phaseout.lower"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2022.adjustments.ira_cov_lower"
+    description: "IRA phaseout lower bound for an active participant; Single if living apart all year (IRC 219(g)(4))"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "joint * (one - apart) + single * apart"
+    inputs:
+      joint: { ref: "fed.2022.adjustments.ira_cov_lower_status" }
+      single: { ref: "fed.2022.adjustments.ira_cov_lower_single" }
+      apart: { ref: "input.flag.lived_apart" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.adjustments.ira_cov_upper_status"
     description: "IRA phaseout end for an active plan participant"
     form_line: "IRA Deduction Worksheet"
     type: "lookup"
     table: "constants.ira_covered_phaseout.upper"
     key: { ref: "input.filing_status" }
+
+  - id: "fed.2022.adjustments.ira_cov_upper_single"
+    description: "Single IRA phaseout upper bound, for filers living apart"
+    form_line: "Pub. 590-A"
+    type: "lookup"
+    table: "constants.ira_apart_phaseout.upper"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2022.adjustments.ira_cov_upper"
+    description: "IRA phaseout upper bound for an active participant; Single if living apart all year (IRC 219(g)(4))"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "joint * (one - apart) + single * apart"
+    inputs:
+      joint: { ref: "fed.2022.adjustments.ira_cov_upper_status" }
+      single: { ref: "fed.2022.adjustments.ira_cov_upper_single" }
+      apart: { ref: "input.flag.lived_apart" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
 
   - id: "fed.2022.adjustments.ira_sp_lower"
     description: "IRA phaseout start when only the spouse participates (IRC 219(g)(7))"
@@ -595,12 +648,24 @@ rules:
     table: "constants.ira_spouse_covered_phaseout.upper"
     key: { ref: "input.filing_status" }
 
-  - id: "fed.2022.adjustments.ira_sp_rule"
+  - id: "fed.2022.adjustments.ira_sp_rule_status"
     description: "Statuses where a spouse participation matters"
     form_line: "IRA Deduction Worksheet"
     type: "lookup"
     table: "constants.ira_spouse_rule_applies"
     key: { ref: "input.filing_status" }
+
+  - id: "fed.2022.adjustments.ira_sp_rule"
+    description: "A spouse's participation is ignored when living apart all year (IRC 219(g)(4))"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "rule * (one - apart)"
+    inputs:
+      rule: { ref: "fed.2022.adjustments.ira_sp_rule_status" }
+      apart: { ref: "input.flag.lived_apart" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
 
   - id: "fed.2022.adjustments.ira_compensation"
     description: "Compensation supporting an IRA contribution (includes nontaxable combat pay, IRC 219(f)(7))"
@@ -1092,14 +1157,16 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2022.carryover.used"
-    description: "Capital loss absorbed this year, up to the IRC 1211(b) limit (assumes the full limit is used; the Carryover Worksheet's negative-taxable-income adjustment is unmodeled)"
-    form_line: "Capital Loss Carryover Worksheet"
+    description: "Capital loss absorbed this year: the deductible loss, but not more than taxable income (negative if below zero) plus that loss"
+    form_line: "Capital Loss Carryover Worksheet lines 1-4"
     type: "formula"
-    expression: "min(max(0 - st - lt, 0), 0 - neg_limit)"
+    expression: "min(min(max(0 - st - lt, 0), 0 - neg_limit), max(agi - deduction + min(max(0 - st - lt, 0), 0 - neg_limit), 0))"
     inputs:
       st: { ref: "fed.2022.income.short_term_net" }
       lt: { ref: "fed.2022.income.long_term_net" }
       neg_limit: { ref: "fed.2022.gross_income.capital_loss_limit" }
+      agi: { ref: "fed.2022.agi.total" }
+      deduction: { ref: "fed.2022.deductions.applied" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -1440,9 +1507,10 @@ rules:
     description: "Qualifying children for EIC, capped at 3 (parameters do not grow past three)"
     form_line: "Schedule EIC"
     type: "formula"
-    expression: "min(kids, cap)"
+    expression: "min(kids + extra, cap)"
     inputs:
       kids: { ref: "input.qualifying_children" }
+      extra: { ref: "input.eic.extra_children" }
       cap: { literal: "3" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -1677,6 +1745,54 @@ rules:
     phase_out_rate: { ref: "fed.2022.credits.eic.phase_out_rate" }
     phase_out_base: { ref: "fed.2022.credits.eic.phase_out_base" }
 
+  - id: "fed.2022.credits.eic.earned_income_elected_first"
+    description: "Earned income when only the first person on the return elects to include combat pay"
+    form_line: "EIC Worksheet (combat pay election)"
+    type: "formula"
+    expression: "earned + combat_pay"
+    inputs:
+      earned: { ref: "fed.2022.credits.eic.earned_income" }
+      combat_pay: { ref: "input.military.combat_pay_first" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.credits.eic.tentative_first"
+    description: "Tentative EIC from the EIC Table with only the first person's election"
+    form_line: "EIC Table"
+    type: "eic_table"
+    earned_income: { ref: "fed.2022.credits.eic.earned_income_elected_first" }
+    agi: { ref: "fed.2022.agi.total" }
+    phase_in_rate: { ref: "fed.2022.credits.eic.phase_in_rate" }
+    earned_amount: { ref: "fed.2022.credits.eic.earned_amount" }
+    max_credit: { ref: "fed.2022.credits.eic.max_credit" }
+    phase_out_start: { ref: "fed.2022.credits.eic.phase_out_start" }
+    phase_out_rate: { ref: "fed.2022.credits.eic.phase_out_rate" }
+    phase_out_base: { ref: "fed.2022.credits.eic.phase_out_base" }
+
+  - id: "fed.2022.credits.eic.earned_income_elected_second"
+    description: "Earned income when only the second person on the return elects to include combat pay"
+    form_line: "EIC Worksheet (combat pay election)"
+    type: "formula"
+    expression: "earned + combat_pay"
+    inputs:
+      earned: { ref: "fed.2022.credits.eic.earned_income" }
+      combat_pay: { ref: "input.military.combat_pay_second" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.credits.eic.tentative_second"
+    description: "Tentative EIC from the EIC Table with only the second person's election"
+    form_line: "EIC Table"
+    type: "eic_table"
+    earned_income: { ref: "fed.2022.credits.eic.earned_income_elected_second" }
+    agi: { ref: "fed.2022.agi.total" }
+    phase_in_rate: { ref: "fed.2022.credits.eic.phase_in_rate" }
+    earned_amount: { ref: "fed.2022.credits.eic.earned_amount" }
+    max_credit: { ref: "fed.2022.credits.eic.max_credit" }
+    phase_out_start: { ref: "fed.2022.credits.eic.phase_out_start" }
+    phase_out_rate: { ref: "fed.2022.credits.eic.phase_out_rate" }
+    phase_out_base: { ref: "fed.2022.credits.eic.phase_out_base" }
+
   - id: "fed.2022.credits.eic.investment_income"
     description: "Investment income for the EIC limit: taxable + tax-exempt interest, dividends, and net capital gain (not below zero)"
     form_line: "Pub 596 Worksheet 1"
@@ -1714,7 +1830,7 @@ rules:
     description: "All EIC tests: investment income, SSN for everyone on the return, status, age when childless, not a dependent"
     form_line: "Pub 596"
     type: "formula"
-    expression: "investment * ssn * status * (one - dep) * max(min(kids, one), age)"
+    expression: "investment * ssn * status * (one - dep) * max(min(kids, one), age) * home * married_ok"
     inputs:
       investment: { ref: "fed.2022.credits.eic.investment_test" }
       ssn: { ref: "input.flag.all_ssn" }
@@ -1722,6 +1838,8 @@ rules:
       dep: { ref: "input.flag.dependent_filer" }
       kids: { ref: "fed.2022.credits.eic.num_children" }
       age: { ref: "input.flag.childless_age_25_64" }
+      home: { ref: "input.flag.us_home" }
+      married_ok: { ref: "input.flag.eic_married_ok" }
       one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -1730,10 +1848,12 @@ rules:
     description: "Earned income credit (refundable; reported with payments). Takes the better of the base credit or the combat pay election (IRC 32(c)(2)(B)(vi)); the trace records both tentative amounts"
     form_line: "1040 Line 27"
     type: "formula"
-    expression: "max(tentative, tentative_elected) * eligible"
+    expression: "max(max(tentative, tentative_elected), max(first, second)) * eligible"
     inputs:
       tentative: { ref: "fed.2022.credits.eic.tentative" }
       tentative_elected: { ref: "fed.2022.credits.eic.tentative_elected" }
+      first: { ref: "fed.2022.credits.eic.tentative_first" }
+      second: { ref: "fed.2022.credits.eic.tentative_second" }
       eligible: { ref: "fed.2022.credits.eic.eligible" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -1974,12 +2094,23 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
-  - id: "fed.2022.credits.care.eligible"
+  - id: "fed.2022.credits.care.status_ok"
     description: "Care credit is not allowed for MFS (IRC 21(e)(2); the separated-spouse exception is not computed)"
     form_line: "Form 2441 Line A"
     type: "lookup"
     table: "constants.not_mfs"
     key: { ref: "input.filing_status" }
+
+  - id: "fed.2022.credits.care.eligible"
+    description: "Married filers must file jointly (IRC 21(e)(2)); living apart is recognized only for head of household with a nonresident spouse"
+    form_line: "Form 2441 Line A"
+    type: "formula"
+    expression: "status_ok * married_ok"
+    inputs:
+      status_ok: { ref: "fed.2022.credits.care.status_ok" }
+      married_ok: { ref: "input.flag.care_married_ok" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
 
   - id: "fed.2022.credits.care.final"
     description: "Credit for child and dependent care expenses (nonrefundable)"

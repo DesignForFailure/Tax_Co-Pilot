@@ -116,7 +116,12 @@ def _run(inp: TaxReturnInput) -> tuple[CalculationEngine, ReturnRun]:
 def _simple(
     wages: str, fs: FilingStatus = FilingStatus.SINGLE, year: int = 2024
 ) -> tuple[CalculationEngine, ReturnRun]:
-    return _run(TaxReturnInput(tax_year=year, filing_status=fs, taxpayers=[_taxpayer(wages)]))
+    return _run(TaxReturnInput(
+            tax_year=year,
+            filing_status=fs,
+            taxpayers=[_taxpayer(wages)],
+            community_income_allocated=True,
+        ))
 
 
 # ─── Ordinary bracket boundaries, every 2024 edge ─────────────
@@ -161,7 +166,12 @@ def _with_ltcg(
             is_long_term=True,
         )
     )
-    return _run(TaxReturnInput(tax_year=2024, filing_status=fs, taxpayers=[tp]))
+    return _run(TaxReturnInput(
+            tax_year=2024,
+            filing_status=fs,
+            taxpayers=[tp],
+            community_income_allocated=True,
+        ))
 
 
 def test_ltcg_entirely_in_0_percent_bracket() -> None:
@@ -189,6 +199,7 @@ def test_ctc_phaseout_starts_strictly_above_threshold() -> None:
     """AGI exactly $200k: zero units; $200,001: one $50 unit (ROUND_UP)."""
     e, _ = _run(
         TaxReturnInput(
+            community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
             qualifying_children=1,
@@ -198,6 +209,7 @@ def test_ctc_phaseout_starts_strictly_above_threshold() -> None:
     assert e.resolved["fed.2024.credits.ctc.phaseout"] == Decimal("0")
     e, _ = _run(
         TaxReturnInput(
+            community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
             qualifying_children=1,
@@ -211,6 +223,7 @@ def test_eic_reaches_zero_at_completion_point() -> None:
     """Single, 1 child: EIC positive just below $49,084 and zero at it."""
     e, _ = _run(
         TaxReturnInput(
+            community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
             qualifying_children=1,
@@ -220,6 +233,7 @@ def test_eic_reaches_zero_at_completion_point() -> None:
     assert e.resolved["fed.2024.credits.eic.final"] > 0
     e, _ = _run(
         TaxReturnInput(
+            community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
             qualifying_children=1,
@@ -293,7 +307,12 @@ def _with_loss(
             is_long_term=False,
         )
     )
-    return _run(TaxReturnInput(tax_year=2024, filing_status=fs, taxpayers=[tp]))
+    return _run(TaxReturnInput(
+            tax_year=2024,
+            filing_status=fs,
+            taxpayers=[tp],
+            community_income_allocated=True,
+        ))
 
 
 def test_capital_loss_at_exactly_the_limit() -> None:

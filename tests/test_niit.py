@@ -59,6 +59,7 @@ def _run(
     nec: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         taxpayers=[

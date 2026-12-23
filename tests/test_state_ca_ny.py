@@ -29,6 +29,7 @@ def _make_input(
     filing_status: FilingStatus = FilingStatus.SINGLE,
 ) -> TaxReturnInput:
     return TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=filing_status,
         taxpayers=[
@@ -165,6 +166,7 @@ def test_ny_all_filing_statuses(fs: FilingStatus) -> None:
 def test_ca_and_ny_together() -> None:
     """Both CA and NY can run in the same engine invocation."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[

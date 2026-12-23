@@ -51,6 +51,8 @@ def make(
     people = [Taxpayer(role=TaxpayerRole.PRIMARY, **{"w2s": w2s, **(primary or {})})]
     if status == "mfj" or spouse is not None:
         people.append(Taxpayer(role=TaxpayerRole.SPOUSE, **(spouse or {})))
+    if status == "mfs":
+        fields.setdefault("state_of_residence", "GA")
     if year == 2021:
         fields.setdefault("economic_impact_payment_3", Decimal("0"))
         fields.setdefault("advance_child_tax_credit", Decimal("0"))
@@ -464,6 +466,16 @@ def test_joint_return_with_election_is_computed() -> None:
 # ── Pack metadata, loader checks, editor ────────────────────
 
 
+# The Revenue Procedure with each year's inflation adjustments.
+REVENUE_PROCEDURE = {2021: "2020-45", 2022: "2021-45", 2023: "2022-38", 2024: "2023-34",
+                     2025: "2024-40"}
+SOURCE_GROUPS = {
+    "brackets", "tax_table", "standard_deduction", "capital_gains", "eitc", "child_tax_credit",
+    "dependent_care", "education", "retirement", "hsa", "social_security", "itemized",
+    "surtaxes", "self_employment", "military",
+}
+
+
 @pytest.mark.parametrize("year", YEARS)
 def test_federal_pack_cites_sources(year: int) -> None:
     import yaml
@@ -471,8 +483,12 @@ def test_federal_pack_cites_sources(year: int) -> None:
     manifest = yaml.safe_load(
         Path(f"rule_packs/federal/{year}/federal_{year}_manifest.yaml").read_text()
     )
-    assert manifest["sources"]
-    assert all(str(year) in key or manifest["sources"][key] for key in manifest["sources"])
+    sources = manifest["sources"]
+    assert not SOURCE_GROUPS - set(sources)
+    for group in ("brackets", "standard_deduction", "capital_gains", "eitc"):
+        assert f"Rev. Proc. {REVENUE_PROCEDURE[year]} section" in sources[group], group
+    for group in ("tax_table", "child_tax_credit", "dependent_care", "itemized", "military"):
+        assert f"--{year}.pdf" in sources[group], group
 
 
 def _write_pack(tmp: Path, rule: str, manifest_extra: str = "") -> Path:

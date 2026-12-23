@@ -36,10 +36,11 @@ def test_itemized_wins_over_standard() -> None:
     Total itemized: $4,500 + $8,000 + $6,000 + $3,000 = $21,500.
     Applied: max($14,600, $21,500) = $21,500.
     Taxable: $100,000 - $21,500 = $78,500.
-    Tax: 10% on $11,600 = $1,160 + 12% on $35,550 = $4,266 + 22% on $31,350 = $6,897 = $12,329.
+    Tax: 10% on $11,600 = $1,160 + 12% on $35,550 = $4,266 + 22% on $31,350 = $6,897 = $12,323; Tax Table: $12,329.
     Refund: $15,000 - $12,329 = $2,671.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -74,6 +75,7 @@ def test_standard_wins_over_itemized() -> None:
     Standard: $14,600. Applied: $14,600.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -100,6 +102,7 @@ def test_standard_wins_over_itemized() -> None:
 def test_salt_cap_enforced() -> None:
     """SALT cap at $10,000: state taxes $8k + property taxes $6k = $14k → capped to $10k."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -125,6 +128,7 @@ def test_salt_cap_enforced() -> None:
 def test_salt_cap_mfs_5000() -> None:
     """MFS filers get $5,000 SALT cap instead of $10,000."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFS,
         taxpayers=[
@@ -149,6 +153,7 @@ def test_salt_cap_mfs_5000() -> None:
 def test_medical_floor_below_threshold() -> None:
     """Medical expenses below 7.5% AGI floor produce $0 deduction."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -172,6 +177,7 @@ def test_medical_floor_below_threshold() -> None:
 def test_charitable_agi_cap() -> None:
     """Cash charitable capped at 60% of AGI."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -205,6 +211,7 @@ def test_ctc_basic() -> None:
     Withholding: $12,000. Refund: $12,000 - $2,235 = $9,765.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -232,6 +239,7 @@ def test_ctc_phaseout_single() -> None:
     Phaseout: $20,000 × 0.05 = $1,000. CTC: max($2,000 - $1,000, 0) = $1,000.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -256,6 +264,7 @@ def test_ctc_fully_phased_out() -> None:
     Phaseout: $100,000 × 0.05 = $5,000. CTC: max($2,000 - $5,000, 0) = $0.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -276,6 +285,7 @@ def test_ctc_fully_phased_out() -> None:
 def test_ctc_zero_children() -> None:
     """No children means no CTC — backward compatible."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -302,6 +312,7 @@ def test_ctc_cannot_exceed_tax() -> None:
     Tax before credits: low. CTC capped by tax amount.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -339,6 +350,7 @@ def test_itemized_plus_ctc() -> None:
     Withholding: $35,000. Refund: $35,000 - $21,306 = $13,694.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[

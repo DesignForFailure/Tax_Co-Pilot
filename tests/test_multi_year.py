@@ -36,13 +36,13 @@ CSRF = "test-csrf-token"
 def test_2023_pack_loads_correct_year() -> None:
     assert FED_2023.tax_year == 2023
     assert FED_2023.jurisdiction == "federal"
-    assert len(FED_2023.rules) == 167
+    assert len(FED_2023.rules) == 177
 
 
 def test_2024_pack_loads_correct_year() -> None:
     assert FED_2024.tax_year == 2024
     assert FED_2024.jurisdiction == "federal"
-    assert len(FED_2024.rules) == 167
+    assert len(FED_2024.rules) == 177
 
 
 # ─── 2023 Federal golden tests ───────────────────────────────
@@ -52,7 +52,7 @@ def test_2023_single_w2() -> None:
     """Single filer, $50k wages, 2023.
 
     Standard deduction: $13,850. Taxable: $36,150.
-    Tax: 10% on $11,000 = $1,100 + 12% on $25,150 = $3,018 = $4,121
+    Tax: 10% on $11,000 = $1,100 + 12% on $25,150 = $3,018 = $4,118; Tax Table: $4,121
     Refund: $6,000 - $4,121 = $1,879
     """
     inp = TaxReturnInput(
@@ -79,7 +79,7 @@ def test_2023_mfj_w2() -> None:
     """MFJ, $85k wages, 2023.
 
     Standard deduction: $27,700. Taxable: $57,300.
-    Tax: 10% on $22,000 = $2,200 + 12% on $35,300 = $4,236 = $6,439
+    Tax: 10% on $22,000 = $2,200 + 12% on $35,300 = $4,236 = $6,436; Tax Table: $6,439
     Refund: $12,000 - $6,439 = $5,561
     """
     inp = TaxReturnInput(
@@ -267,6 +267,16 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.saver.rate",
         "fed.2023.credits.saver.final",
         "fed.2023.credits.care.eligible",
+        "fed.2023.adjustments.ira_cov_lower_status",
+        "fed.2023.adjustments.ira_cov_lower_single",
+        "fed.2023.adjustments.ira_cov_upper_status",
+        "fed.2023.adjustments.ira_cov_upper_single",
+        "fed.2023.adjustments.ira_sp_rule_status",
+        "fed.2023.credits.eic.earned_income_elected_first",
+        "fed.2023.credits.eic.earned_income_elected_second",
+        "fed.2023.credits.eic.tentative_first",
+        "fed.2023.credits.eic.tentative_second",
+        "fed.2023.credits.care.status_ok",
         "fed.2023.credits.edu.phaseout_lower",
         "fed.2023.credits.edu.phaseout_upper",
         "fed.2023.credits.edu.eligible",

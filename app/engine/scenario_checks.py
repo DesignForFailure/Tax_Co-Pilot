@@ -26,6 +26,44 @@ class UnsupportedScenarioError(RulePackError):
     """The return describes a situation this engine cannot compute correctly."""
 
 
+def _check_community_property(inputs: TaxReturnInput) -> None:
+    """Ask whether community income has been allocated when it may matter.
+
+    Applies to married filing separately, and to head of household with a
+    nonresident alien spouse. A person's legal domicile governs; the state of
+    residence stands in only when no domicile is given.
+    """
+    status = inputs.filing_status
+    nonresident = inputs.nonresident_alien_spouse
+    married_apart = status == FilingStatus.MFS or (status == FilingStatus.HOH and nonresident)
+    if not married_apart or inputs.community_income_allocated:
+        return
+    residence = inputs.state_of_residence.strip().upper()
+    states = {tp.domicile_state.strip().upper() or residence for tp in inputs.taxpayers}
+    states = states or {residence}
+    community = sorted(states & COMMUNITY_PROPERTY_STATES)
+    if not community and states != {""}:
+        return
+    where = (
+        f"a community property domicile ({', '.join(community)})"
+        if community
+        else "a return whose state is blank (enter your state of legal domicile, or confirm)"
+    )
+    if nonresident:
+        rule = (
+            "With a nonresident alien spouse and no joint-return election, IRC 879(a)(1) "
+            "earned income stays with the spouse who earned it, and income from separate "
+            "property stays with its owner; community interest, dividends and gains may "
+            "still need a split under state law"
+        )
+    else:
+        rule = "Community income is split between the spouses (IRS Publication 555)"
+    raise UnsupportedScenarioError(
+        f"Unsupported: {where}. {rule}. Enter the amounts as they belong on this return "
+        "and tick the community income box"
+    )
+
+
 def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
     """Refuse, before calculating, situations that would produce a wrong number."""
     status = inputs.filing_status
@@ -56,17 +94,7 @@ def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
                 "IRC 6013(g) or (h) election"
             )
 
-    if status == FilingStatus.MFS and not inputs.community_income_allocated:
-        states = {tp.domicile_state.strip().upper() for tp in inputs.taxpayers}
-        states.add(inputs.state_of_residence.strip().upper())
-        community = sorted(states & COMMUNITY_PROPERTY_STATES)
-        if community:
-            raise UnsupportedScenarioError(
-                f"Unsupported: married filing separately with a community property domicile "
-                f"({', '.join(community)}) needs community income split first (IRS Publication "
-                f"555; IRC 879 for a nonresident alien spouse). Enter the already-allocated "
-                f"amounts and mark community income as allocated"
-            )
+    _check_community_property(inputs)
 
     covered = any(
         _covered(tp.covered_by_retirement_plan, tp.is_active_duty_military)
@@ -170,7 +198,22 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     dependents = inputs.qualifying_children + inputs.other_dependents
     rebate_persons = 0 if inputs.can_be_claimed_as_dependent else ssn_count + dependents
 
+    # IRC 32(d) and 21(e): a nonresident spouse does not make a head of household
+    # unmarried for these credits unless they lived apart with a qualifying person.
+    married_hoh = inputs.filing_status == FilingStatus.HOH and inputs.nonresident_alien_spouse
+    eic_children = inputs.qualifying_children + inputs.eic_only_children
+    eic_married_ok = not married_hoh or (inputs.lived_apart_all_year and eic_children > 0)
+    care_married_ok = not married_hoh or (
+        inputs.lived_apart_all_year and inputs.dependent_care_qualifying_persons > 0
+    )
+    combat = [tp.nontaxable_combat_pay for tp in inputs.taxpayers]
+
     return {
+        "input.flag.eic_married_ok": _flag(eic_married_ok),
+        "input.flag.care_married_ok": _flag(care_married_ok),
+        "input.eic.extra_children": Decimal(inputs.eic_only_children),
+        "input.military.combat_pay_first": combat[0] if combat else zero,
+        "input.military.combat_pay_second": sum(combat[1:], zero),
         "input.flag.spouse_itemizes": _flag(mfs and inputs.spouse_itemizes),
         "input.flag.dependent_filer": _flag(inputs.can_be_claimed_as_dependent),
         "input.flag.lived_apart": _flag(mfs and inputs.lived_apart_all_year),
@@ -194,8 +237,14 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         "input.ctc.advance": inputs.advance_child_tax_credit or zero,
         "input.rebate.persons": Decimal(rebate_persons),
         "input.rebate.received": inputs.economic_impact_payment_3 or zero,
-        "input.sched1a.tips": sum((tp.qualified_tips for tp in inputs.taxpayers), zero),
-        "input.sched1a.overtime": sum((tp.qualified_overtime for tp in inputs.taxpayers), zero),
+        # Schedule 1-A: only a recipient with a Social Security number counts.
+        "input.sched1a.tips": sum(
+            (tp.qualified_tips for tp in inputs.taxpayers if tp.tin_type == TinType.SSN), zero
+        ),
+        "input.sched1a.overtime": sum(
+            (tp.qualified_overtime for tp in inputs.taxpayers if tp.tin_type == TinType.SSN),
+            zero,
+        ),
         "input.sched1a.car_loan_interest": inputs.car_loan_interest,
         "input.sched1a.seniors_with_ssn": Decimal(
             sum(tp.is_65_or_older and tp.tin_type == TinType.SSN for tp in inputs.taxpayers)

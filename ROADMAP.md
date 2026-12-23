@@ -647,7 +647,7 @@ Common-household items still absent after Phase 4. Verify every parameter agains
 
 ### M41: Historical Federal Coverage (2021–2025)
 
-**Status:** Implemented on 2026-12-23, awaiting review. Federal packs for 2021–2025; Tax Table and EIC Table behavior. Still not modeled: AMT, Schedule D Tax Worksheet (28% and unrecaptured section 1250 gain), foreign earned income exclusion, foreign tax credit, premium tax credit, kiddie tax, nonresident and dual-status returns, community income splitting.
+**Status:** Implemented on 2026-12-23, awaiting review. Federal packs for 2021–2025; Tax Table and EIC Table behavior. Still not modeled: AMT, Schedule D Tax Worksheet (28% and unrecaptured section 1250 gain), foreign earned income exclusion, foreign tax credit, premium tax credit, kiddie tax, nonresident and dual-status returns, community income splitting, the section 199A deduction, capital gain distributions, and W-2 box 10 dependent care benefits.
 
 ---
 

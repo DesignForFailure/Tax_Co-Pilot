@@ -58,6 +58,7 @@ def test_ss_lower_tier_capped_at_half_of_benefits() -> None:
     The old rule (no benefits cap) yielded 3400.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -81,6 +82,7 @@ def test_tax_exempt_interest_raises_provisional_income() -> None:
     provisional was 35000 and taxable SS only 5350.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -105,6 +107,7 @@ def test_tax_exempt_interest_raises_provisional_income() -> None:
 def test_adjustments_reduce_provisional_income() -> None:
     """IRA contributions reduce provisional income (Pub 915 WS1 line 8)."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -123,6 +126,7 @@ def test_adjustments_reduce_provisional_income() -> None:
 
 def test_mfs_capital_loss_limited_to_1500() -> None:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFS,
         taxpayers=[
@@ -145,6 +149,7 @@ def test_mfs_capital_loss_limited_to_1500() -> None:
 
 def test_single_capital_loss_still_limited_to_3000() -> None:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -172,6 +177,7 @@ def test_ctc_phaseout_rounds_excess_up_to_next_thousand() -> None:
     CTC = 2000 - 50 = 1950. The old smooth formula gave 2000 - 5 = 1995.
     """
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[_taxpayer(w2s=[W2Data(employer_name="X", wages=Decimal("200100"))])],
@@ -184,6 +190,7 @@ def test_ctc_phaseout_rounds_excess_up_to_next_thousand() -> None:
 def test_ctc_phaseout_exact_thousand_unchanged() -> None:
     """AGI exactly $20,000 over: 20 units x $50 = $1,000 (same as before)."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[_taxpayer(w2s=[W2Data(employer_name="X", wages=Decimal("220000"))])],
@@ -196,6 +203,7 @@ def test_ctc_phaseout_exact_thousand_unchanged() -> None:
 def test_noncash_charitable_capped_at_30_percent_agi() -> None:
     """Wages $100,000, noncash gifts $50,000 -> capped at $30,000."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[_taxpayer(w2s=[W2Data(employer_name="X", wages=Decimal("100000"))])],

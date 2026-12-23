@@ -70,6 +70,7 @@ def _run(
     if lt:
         lots.append(_lot(lt, long_term=True))
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=filing_status,
         taxpayers=[

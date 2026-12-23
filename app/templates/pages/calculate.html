@@ -45,6 +45,17 @@
 </div>
 {% endif %}
 
+<div class="notice">
+    <h2>Not Calculated: Check These by Hand</h2>
+    <ul>
+        <li>Capital gain distributions (1099-DIV box 2a) have no field.</li>
+        <li>Foreign tax credit (1099-DIV box 7 and other foreign tax).</li>
+        <li>Section 199A deduction (self-employment income and REIT dividends).</li>
+        <li>Dependent care benefits (W-2 box 10) have no field.</li>
+        <li>Alternative minimum tax.</li>
+    </ul>
+</div>
+
 <form method="POST" action="/calculate">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
@@ -180,6 +191,7 @@
             <div><label>Taxpayer ID Type</label><select name="p_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
             <div><label>US Tax Residency</label><select name="p_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
         </div>
+        <div><label>State of Legal Domicile (if different from residence)</label><input type="text" name="p_domicile" maxlength="2" placeholder="Two letters"></div>
         <div class="form-row">
             <div><label>Qualified Tips (2025)</label><input type="text" name="p_tips" placeholder="0"></div>
             <div><label>Qualified Overtime Premium (2025)</label><input type="text" name="p_overtime" placeholder="0"></div>
@@ -253,6 +265,7 @@
             <div><label>Taxpayer ID Type</label><select name="s_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
             <div><label>US Tax Residency</label><select name="s_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
         </div>
+        <div><label>State of Legal Domicile (if different from residence)</label><input type="text" name="s_domicile" maxlength="2" placeholder="Two letters"></div>
         <div class="form-row">
             <div><label>Qualified Tips (2025)</label><input type="text" name="s_tips" placeholder="0"></div>
             <div><label>Qualified Overtime Premium (2025)</label><input type="text" name="s_overtime" placeholder="0"></div>
@@ -307,12 +320,13 @@
         <h2>Filing Situations</h2>
         <div><label><input type="checkbox" name="nra_spouse" value="1"> My spouse is a nonresident alien</label></div>
         <div><label><input type="checkbox" name="nra_election" value="1"> We elect to treat that spouse as a resident (IRC 6013(g) or (h), joint return)</label></div>
-        <div><label><input type="checkbox" name="community_allocated" value="1"> Married filing separately in a community property state: the amounts entered are already split</label></div>
+        <div><label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state (married filing separately, or head of household with a nonresident spouse): the amounts entered are already what state law, and IRC 879 for a nonresident spouse, put on this return</label></div>
         <div><label><input type="checkbox" name="spouse_itemizes" value="1"> Married filing separately: my spouse itemizes</label></div>
         <div><label><input type="checkbox" name="spouse_plan" value="1"> Married filing separately: my spouse has a workplace retirement plan</label></div>
-        <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately: we lived apart all year</label></div>
+        <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately, or head of household with a nonresident spouse: we lived apart all year</label></div>
         <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label></div>
-        <div><label><input type="checkbox" name="no_us_home" value="1"> Main home was not in the US for more than half the year (military stationed abroad counts as US)</label></div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
+        <div><label>More EIC Children Not Counted Above (students 18-23, or disabled)</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
         <div class="form-row-3">
             <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
             <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>

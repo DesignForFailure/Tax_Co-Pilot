@@ -57,6 +57,7 @@ def _run(
     interest: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         qualifying_children=children,
@@ -180,7 +181,7 @@ def test_form_mapper_line_27_and_consistency() -> None:
 
 
 def test_no_children_small_credit_works() -> None:
-    """Single, 0 children, $8k wages: 8,000 × 7.65% = 614 (under the 632 max)."""
+    """Single, 0 children, $8k wages: EIC Table row $8,000-8,050 gives 614 (under the 632 max)."""
     e, _ = _run(FED_2024, FilingStatus.SINGLE, "8000", children=0)
     assert e.resolved["fed.2024.credits.eic.final"] == Decimal("614")
 

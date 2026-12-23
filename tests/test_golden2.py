@@ -62,6 +62,7 @@ GA = RulePack.load(Path("rule_packs/state/GA/2024"))
 
 def test_single_w2_mfj() -> None:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -87,6 +88,7 @@ def test_single_w2_mfj() -> None:
 
 def test_trace_completeness() -> None:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -208,6 +210,16 @@ def test_trace_completeness() -> None:
         "fed.2024.credits.saver.rate",
         "fed.2024.credits.saver.final",
         "fed.2024.credits.care.eligible",
+        "fed.2024.adjustments.ira_cov_lower_status",
+        "fed.2024.adjustments.ira_cov_lower_single",
+        "fed.2024.adjustments.ira_cov_upper_status",
+        "fed.2024.adjustments.ira_cov_upper_single",
+        "fed.2024.adjustments.ira_sp_rule_status",
+        "fed.2024.credits.eic.earned_income_elected_first",
+        "fed.2024.credits.eic.earned_income_elected_second",
+        "fed.2024.credits.eic.tentative_first",
+        "fed.2024.credits.eic.tentative_second",
+        "fed.2024.credits.care.status_ok",
         "fed.2024.credits.edu.phaseout_lower",
         "fed.2024.credits.edu.phaseout_upper",
         "fed.2024.credits.edu.eligible",
@@ -287,6 +299,7 @@ def test_trace_completeness() -> None:
 def test_two_person_mfj() -> None:
     """Primary $85k + Spouse $35k = $120k combined. MFJ."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -325,6 +338,7 @@ def test_two_person_mfj() -> None:
 def test_1099_income_mix() -> None:
     """W-2 + 1099-INT + 1099-DIV + 1099-B."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -389,6 +403,7 @@ ETH sale,5000,3000,true
 
 def test_whatif_mfj_vs_mfs() -> None:
     base = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -425,6 +440,7 @@ def test_whatif_mfj_vs_mfs() -> None:
 
 def test_whatif_rejects_unallocated_household_fields() -> None:
     base = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         other_income=Decimal("1000"),
@@ -464,6 +480,7 @@ def test_whatif_rejects_unallocated_household_fields() -> None:
 def test_georgia_state_tax_flow() -> None:
     """Basic GA flow: starts from federal AGI, applies GA deduction/exemption, flat rate."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
@@ -500,6 +517,7 @@ def test_georgia_state_tax_flow() -> None:
 
 def test_audit_export_json_and_html() -> None:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.MFJ,
         taxpayers=[
