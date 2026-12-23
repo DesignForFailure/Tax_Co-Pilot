@@ -22,6 +22,14 @@ from app.models.domain import (
 COMMUNITY_PROPERTY_STATES = frozenset({"AZ", "CA", "ID", "LA", "NV", "NM", "TX", "WA", "WI"})
 
 
+STATE_CODES = COMMUNITY_PROPERTY_STATES | frozenset(
+    (
+        "AK AL AR AS CO CT DC DE FL GA GU HI IA IL IN KS KY MA MD ME MI MN MO MP MS MT "
+        "NC ND NE NH NJ NY OH OK OR PA PR RI SC SD TN UT VA VI VT WV WY"
+    ).split()
+)
+
+
 class UnsupportedScenarioError(RulePackError):
     """The return describes a situation this engine cannot compute correctly."""
 
@@ -41,6 +49,12 @@ def _check_community_property(inputs: TaxReturnInput) -> None:
     residence = inputs.state_of_residence.strip().upper()
     states = {tp.domicile_state.strip().upper() or residence for tp in inputs.taxpayers}
     states = states or {residence}
+    mistyped = sorted(states - STATE_CODES - {""})
+    if mistyped:
+        raise UnsupportedScenarioError(
+            f"Unsupported: {', '.join(mistyped)} is not a two-letter state code. Enter the "
+            "state of legal domicile so community property can be checked"
+        )
     community = sorted(states & COMMUNITY_PROPERTY_STATES)
     if not community and states != {""}:
         return
@@ -130,6 +144,12 @@ def check_computed_scenario(
     inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
 ) -> None:
     """Refuse situations that can only be detected from computed amounts."""
+    credit = resolved.get(f"fed.{year}.credits.eic.final", Decimal("0"))
+    if credit > 0 and _childless_joint_age_unknown(inputs, year):
+        raise UnsupportedScenarioError(
+            "The earned income credit without a child depends on age: enter the age at "
+            "year end for you and your spouse (IRC 32(c)(1)(A))"
+        )
     if year == 2021:
         advance = inputs.advance_child_tax_credit or Decimal("0")
         allowed = resolved.get(f"fed.{year}.credits.ctc.after_phaseout", Decimal("0"))
@@ -138,6 +158,26 @@ def check_computed_scenario(
                 "Unsupported: advance child tax credit payments exceed the 2021 credit, and "
                 "the Schedule 8812 Part III repayment is not computed"
             )
+
+
+def _childless_joint_age_unknown(inputs: TaxReturnInput, year: int) -> bool:
+    """A childless joint return where only a blank age could meet the age test."""
+    if inputs.filing_status != FilingStatus.MFJ:
+        return False
+    if inputs.qualifying_children + inputs.eic_only_children > 0:
+        return False
+    # 2021: at least 19 with no upper limit. Other years: 25 to 64.
+    low, high = (19, 130) if year == 2021 else (25, 64)
+    unknown = len(inputs.taxpayers) < 2
+    for tp in inputs.taxpayers:
+        if tp.is_65_or_older:
+            if year == 2021:
+                return False
+        elif tp.age_at_year_end is None:
+            unknown = True
+        elif low <= tp.age_at_year_end <= high:
+            return False
+    return unknown
 
 
 def _covered(flag: bool | None, active_duty: bool) -> bool:

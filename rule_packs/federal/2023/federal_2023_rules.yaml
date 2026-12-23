@@ -1150,12 +1150,13 @@ rules:
     description: "Capital loss absorbed this year: the deductible loss, but not more than taxable income (negative if below zero) plus that loss"
     form_line: "Capital Loss Carryover Worksheet lines 1-4"
     type: "formula"
-    expression: "min(min(max(0 - st - lt, 0), 0 - neg_limit), max(agi - deduction + min(max(0 - st - lt, 0), 0 - neg_limit), 0))"
+    expression: "min(min(max(0 - st - lt, 0), 0 - neg_limit), max(gross - adj - deduction + min(max(0 - st - lt, 0), 0 - neg_limit), 0))"
     inputs:
       st: { ref: "fed.2023.income.short_term_net" }
       lt: { ref: "fed.2023.income.long_term_net" }
       neg_limit: { ref: "fed.2023.gross_income.capital_loss_limit" }
-      agi: { ref: "fed.2023.agi.total" }
+      gross: { ref: "fed.2023.gross_income.total" }
+      adj: { ref: "fed.2023.adjustments.total" }
       deduction: { ref: "fed.2023.deductions.applied" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2

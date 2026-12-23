@@ -14,6 +14,7 @@ from starlette.datastructures import FormData
 from app.engine.scenario_checks import UnsupportedScenarioError
 from app.models.domain import (
     AdjustmentsData,
+    Form1099BData,
     ItemizedDeductionData,
     TaxpayerRole,
     TinType,
@@ -237,8 +238,93 @@ def test_calculate_page_lists_what_is_not_calculated() -> None:
         "199A",
         "box 10",
         "Alternative minimum tax",
+        "Kiddie tax",
+        "28% rate gain",
+        "Excess Social Security",
     ):
         assert item in page
     assert "199A" in Path("ROADMAP.md").read_text()
 
 
+
+
+# Recheck. IRC 32(c)(1)(A)(ii)(II): without a child, the filer or the spouse must
+# be 25-64 (2021: at least 19), so a blank age cannot stand in for one.
+def _childless_joint(year: int, ages: tuple[int | None, int | None]) -> Any:
+    return make(
+        year,
+        "mfj",
+        9000,
+        primary={"age_at_year_end": ages[0]},
+        spouse={"age_at_year_end": ages[1]},
+    )
+
+
+@pytest.mark.parametrize(
+    ("year", "ages"),
+    [(2024, (70, None)), (2024, (22, None)), (2024, (None, None)), (2021, (18, None))],
+)
+def test_childless_joint_eic_asks_for_a_blank_age(
+    year: int, ages: tuple[int | None, int | None]
+) -> None:
+    with pytest.raises(UnsupportedScenarioError, match="age at year end"):
+        values(_childless_joint(year, ages))
+
+
+@pytest.mark.parametrize(
+    ("year", "ages", "credit"),
+    [(2024, (70, 22), 0), (2024, (30, None), 632), (2024, (None, 40), 632)],
+)
+def test_childless_joint_eic_with_a_deciding_age(
+    year: int, ages: tuple[int | None, int | None], credit: int
+) -> None:
+    assert values(_childless_joint(year, ages))["credits.eic.final"] == credit
+
+
+def test_blank_age_is_not_asked_when_it_changes_nothing() -> None:
+    got = values(make(2024, "mfj", 90000, primary={"age_at_year_end": 70}))
+    assert got["credits.eic.final"] == 0
+
+
+# Capital Loss Carryover Worksheet: line 1 is Form 1040 line 11 minus line 14 and
+# stays negative, so line 4 (lines 1 + 2, not below zero) is zero and nothing of
+# a 5,000 loss is used up.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize(
+    ("status", "extra"),
+    [
+        ("mfs", {"spouse_itemizes": True, "community_income_allocated": True}),
+        ("single", {"can_be_claimed_as_dependent": True}),
+    ],
+)
+def test_carryover_with_negative_agi(year: int, status: str, extra: dict[str, Any]) -> None:
+    loss = Form1099BData(proceeds=Decimal(0), cost_basis=Decimal(5000), is_long_term=True)
+    got = values(make(year, status, 0, primary={"form_1099_bs": [loss]}, **extra))
+    assert got["carryover.next_total"] == 5000
+
+
+@pytest.mark.parametrize("domicile", ["TEXAS", "XT", "T X"])
+def test_mistyped_domicile_does_not_skip_the_community_question(domicile: str) -> None:
+    with pytest.raises(UnsupportedScenarioError, match="two-letter"):
+        values(make(2024, "mfs", 50000, primary={"domicile_state": domicile}))
+
+
+def test_mistyped_residence_does_not_skip_the_community_question() -> None:
+    with pytest.raises(UnsupportedScenarioError, match="two-letter"):
+        values(make(2024, "mfs", 50000, state_of_residence="Texs"))
+
+
+def test_lowercase_domicile_with_spaces_is_still_recognized() -> None:
+    with pytest.raises(UnsupportedScenarioError, match="TX"):
+        values(make(2024, "mfs", 50000, primary={"domicile_state": " tx "}))
+
+
+def test_student_eic_field_says_where_else_to_count_the_child() -> None:
+    from pathlib import Path
+
+    page = Path("app/templates/pages/calculate.html").read_text()
+    assert "not counted in Qualifying Children" in page
+    assert "Other Dependents" in page.split('name="eic_only_children"')[0][-600:]
+    whatif = Path("app/templates/pages/whatif.html").read_text()
+    assert 'name="p_age"' in whatif
+    assert 'name="s_age"' in whatif

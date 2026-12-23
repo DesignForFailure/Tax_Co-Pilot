@@ -70,7 +70,8 @@ def values(inputs: TaxReturnInput) -> dict[str, Decimal]:
 
 def tax_on(year: int, status: str, taxable: int | str) -> Decimal:
     standard = PACKS[year].constants["standard_deduction"][status]
-    result = values(make(year, status, Decimal(taxable) + Decimal(standard)))
+    wages = Decimal(taxable) + Decimal(standard)
+    result = values(make(year, status, wages, primary={"age_at_year_end": 30}))
     assert result["taxable_income"] == Decimal(taxable)
     return result["tax.brackets"]
 
@@ -126,7 +127,9 @@ def test_tax_computation_worksheet_from_100000(year: int) -> None:
 def test_eic_table_extracts(year: int) -> None:
     for low, joint, children, printed in EIC_TABLE[year]:
         status = "mfj" if joint else "single"
-        got = values(make(year, status, low, qualifying_children=children))
+        got = values(
+            make(year, status, low, primary={"age_at_year_end": 30}, qualifying_children=children)
+        )
         assert got["credits.eic.final"] == printed, (year, status, children, low)
 
 
@@ -160,8 +163,9 @@ def test_eic_partial_rows(
     year: int, low: int, high: int, children: int, joint: bool, credit: int
 ) -> None:
     status = "mfj" if joint else "single"
-    inside = values(make(year, status, low, qualifying_children=children))
-    beyond = values(make(year, status, high, qualifying_children=children))
+    age = {"age_at_year_end": 30}
+    inside = values(make(year, status, low, primary=age, qualifying_children=children))
+    beyond = values(make(year, status, high, primary=age, qualifying_children=children))
     assert inside["credits.eic.final"] == credit
     assert beyond["credits.eic.final"] == 0
 

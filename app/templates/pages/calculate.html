@@ -53,6 +53,9 @@
         <li>Section 199A deduction (self-employment income and REIT dividends).</li>
         <li>Dependent care benefits (W-2 box 10) have no field.</li>
         <li>Alternative minimum tax.</li>
+        <li>Kiddie tax (Form 8615).</li>
+        <li>28% rate gain (collectibles and section 1202 gain).</li>
+        <li>Excess Social Security tax withheld by two or more employers.</li>
     </ul>
 </div>
 
@@ -326,7 +329,7 @@
         <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately, or head of household with a nonresident spouse: we lived apart all year</label></div>
         <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label></div>
         <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
-        <div><label>More EIC Children Not Counted Above (students 18-23, or disabled)</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
+        <div><label>EIC children not counted in Qualifying Children under Dependents (full-time students 19-23, or permanently disabled). If you can claim one as a dependent, also count them in Other Dependents</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
         <div class="form-row-3">
             <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
             <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
