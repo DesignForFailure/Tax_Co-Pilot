@@ -10,17 +10,24 @@ of the normal test run. Needs ``pdftotext`` (poppler-utils).
 Usage:
     python scripts/crosscheck_tax_tables.py [--dir CACHE_DIR] [year ...]
 
+Without ``--dir`` each run downloads into a fresh private folder and removes it.
+A ``--dir`` folder is reused, and refused unless it is a real folder owned by
+you that nobody else can write to.
+
 Exit codes:
     0 — every parsed value matches
     1 — a value differs or a table could not be parsed
 """
 
 import argparse
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 from decimal import Decimal
 from pathlib import Path
@@ -51,21 +58,64 @@ MIN_TAX_ROWS = 2062
 MIN_EIC_ROWS = {2021: 1140, 2022: 1176, 2023: 1260, 2024: 1329, 2025: 1366}
 
 
+ALLOWED_HOST = "www.irs.gov"
+
+
+def require_irs_url(url: str) -> None:
+    """Allow only https URLs on the IRS web host."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.netloc != ALLOWED_HOST:
+        raise ValueError(f"Refusing to fetch from outside https://{ALLOWED_HOST}: {url}")
+
+
+class SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse a redirect that leaves the IRS host or drops https."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        require_irs_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def check_private_dir(path: Path) -> None:
+    """Refuse a cache folder that someone else could have planted files in."""
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError(f"Refusing {path}: it is a symbolic link")
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f"Refusing {path}: it is not a folder")
+    # Windows has no POSIX owner or permission bits to check.
+    if hasattr(os, "getuid"):
+        if info.st_uid != os.getuid():
+            raise ValueError(f"Refusing {path}: it belongs to another user")
+        if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise ValueError(f"Refusing {path}: others can write to it")
+
+
+def check_cached_file(path: Path) -> None:
+    """A file already in the cache must be a plain file, not a link."""
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(f"Refusing {path}: it is not a regular file")
+
+
 def fetch_text(year: int, cache: Path) -> str:
     """Download the year's publication holding both tables and return its text."""
     # 2021-2024 publish the tables separately; 2025 prints them in the instructions.
     name = f"i1040tt--{year}.pdf" if year < 2025 else f"i1040gi--{year}.pdf"
     pdf = cache / name
+    text = pdf.with_suffix(".txt")
+    check_cached_file(pdf)
+    check_cached_file(text)
     if not pdf.exists():
-        url = f"https://www.irs.gov/pub/irs-prior/{name}"
+        url = f"https://{ALLOWED_HOST}/pub/irs-prior/{name}"
+        require_irs_url(url)
         print(f"downloading {url}")
         request = urllib.request.Request(url, headers={"User-Agent": "tax-table-crosscheck"})
-        with urllib.request.urlopen(request, timeout=120) as response:  # nosec B310
+        opener = urllib.request.build_opener(SameHostRedirect)
+        with opener.open(request, timeout=120) as response:
             pdf.write_bytes(response.read())
     tool = shutil.which("pdftotext")
     if tool is None:
         raise SystemExit("pdftotext is required (poppler-utils)")
-    text = pdf.with_suffix(".txt")
     subprocess.run([tool, "-layout", str(pdf), str(text)], check=True)
     return text.read_text(encoding="utf-8", errors="replace")
 
@@ -221,16 +271,9 @@ def check_eic(
     return errors
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("years", nargs="*", type=int, default=list(YEARS))
-    parser.add_argument("--dir", type=Path, default=None, help="where to keep downloads")
-    args = parser.parse_args()
-    cache = args.dir or Path(tempfile.gettempdir()) / "irs-tax-tables"
-    cache.mkdir(parents=True, exist_ok=True)
-
+def run(years: list[int], cache: Path) -> int:
     failed = False
-    for year in args.years:
+    for year in years:
         pack = RulePack.load(Path(f"rule_packs/federal/{year}"))
         text = fetch_text(year, cache)
         tax_rows = parse_tax_table(text)
@@ -247,6 +290,24 @@ def main() -> int:
             print(f"  {error}")
         failed = failed or bool(errors)
     return 1 if failed else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("years", nargs="*", type=int, default=list(YEARS))
+    parser.add_argument("--dir", type=Path, default=None, help="where to keep downloads")
+    args = parser.parse_args()
+    if args.dir is None:
+        # mkdtemp creates a new mode 0700 folder; it is removed afterwards.
+        with tempfile.TemporaryDirectory(prefix="irs-tax-tables-") as fresh:
+            return run(args.years, Path(fresh))
+    args.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        check_private_dir(args.dir)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return run(args.years, args.dir)
 
 
 if __name__ == "__main__":
