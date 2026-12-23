@@ -19,9 +19,11 @@ from app.models.domain import (
     Form1099INTData,
     Form1099NECData,
     ItemizedDeductionData,
+    ResidencyStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
+    TinType,
     W2Data,
 )
 
@@ -586,6 +588,40 @@ def parse_education_students(fd: FormData) -> list[EducationExpenseData]:
     return items
 
 
+def _form_count(fd: FormData, key: str, label: str) -> int:
+    """A whole number of 0 or more (capped at 20); blank means 0."""
+    raw = str(fd.get(key, "") or "").strip()
+    if not raw:
+        return 0
+    if not raw.isdigit():
+        raise ValueError(f"{label} must be a whole number of 0 or more")
+    return min(int(raw), 20)
+
+
+def _optional_money(fd: FormData, key: str) -> Decimal | None:
+    """None when left blank, so "not stated" stays distinct from zero."""
+    return form_money(fd, key) if str(fd.get(key, "") or "").strip() else None
+
+
+def _situation_fields(fd: FormData, prefix: str) -> dict[str, Any]:
+    """Per-person fields that change which federal limits apply."""
+    age = str(fd.get(f"{prefix}_age", "") or "").strip()
+    if age and not (age.isdigit() and int(age) <= 130):
+        raise ValueError("Age at year end must be a whole number from 0 to 130")
+    plan = str(fd.get(f"{prefix}_plan", "") or "")
+    return {
+        "age_at_year_end": int(age) if age else None,
+        "covered_by_retirement_plan": {"yes": True, "no": False}.get(plan),
+        "retirement_savings_contributions": form_money(fd, f"{prefix}_savings"),
+        "qualified_tips": form_money(fd, f"{prefix}_tips"),
+        "qualified_overtime": form_money(fd, f"{prefix}_overtime"),
+        "tin_type": TinType(str(fd.get(f"{prefix}_tin", "") or "ssn")),
+        "residency_status": ResidencyStatus(
+            str(fd.get(f"{prefix}_residency", "") or "citizen_or_resident")
+        ),
+    }
+
+
 def parse_taxpayer(fd: FormData, prefix: str, role: TaxpayerRole) -> Taxpayer:
     """Build a taxpayer from indexed form fields under the given prefix."""
     first_name = form_str(fd, f"{prefix}_first")
@@ -622,6 +658,7 @@ def parse_taxpayer(fd: FormData, prefix: str, role: TaxpayerRole) -> Taxpayer:
         combat_zone_months=combat_months,
         active_duty_moving_expenses=form_money(fd, f"{prefix}_moving_expenses"),
         reservist_travel_expenses=form_money(fd, f"{prefix}_reservist_travel"),
+        **_situation_fields(fd, prefix),
     )
 
 
@@ -640,6 +677,13 @@ def taxpayer_has_form_data(taxpayer: Taxpayer) -> bool:
         or taxpayer.reservist_travel_expenses != 0
         or taxpayer.is_65_or_older
         or taxpayer.is_blind
+        or taxpayer.age_at_year_end is not None
+        or taxpayer.covered_by_retirement_plan is not None
+        or taxpayer.retirement_savings_contributions != 0
+        or taxpayer.qualified_tips != 0
+        or taxpayer.qualified_overtime != 0
+        or taxpayer.tin_type != TinType.SSN
+        or taxpayer.residency_status != ResidencyStatus.CITIZEN_OR_RESIDENT
     )
 
 
@@ -678,6 +722,7 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         educator_expenses=form_money(fd, "adj_educator"),
         hsa_contributions=form_money(fd, "adj_hsa"),
         ira_contributions=form_money(fd, "adj_ira"),
+        spouse_ira_contributions=form_money(fd, "adj_spouse_ira"),
         self_employment_tax_deduction=form_money(fd, "adj_se_tax"),
     )
 
@@ -736,4 +781,18 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         nyc_full_year_resident=str(fd.get("nyc_resident", "")) == "1",
         yonkers_full_year_resident=str(fd.get("yonkers_resident", "")) == "1",
         ca_renter=str(fd.get("ca_renter", "")) == "1",
+        nonresident_alien_spouse=str(fd.get("nra_spouse", "")) == "1",
+        nonresident_spouse_election=str(fd.get("nra_election", "")) == "1",
+        community_income_allocated=str(fd.get("community_allocated", "")) == "1",
+        spouse_itemizes=str(fd.get("spouse_itemizes", "")) == "1",
+        spouse_covered_by_retirement_plan=str(fd.get("spouse_plan", "")) == "1",
+        lived_apart_all_year=str(fd.get("lived_apart", "")) == "1",
+        can_be_claimed_as_dependent=str(fd.get("claimed_dependent", "")) == "1",
+        qualifying_children_under_6=_form_count(
+            fd, "children_under_6", "Children under 6"
+        ),
+        advance_child_tax_credit=_optional_money(fd, "advance_ctc"),
+        economic_impact_payment_3=_optional_money(fd, "eip3"),
+        us_main_home_over_half_year=str(fd.get("no_us_home", "")) != "1",
+        car_loan_interest=form_money(fd, "car_loan_interest"),
     )

@@ -51,6 +51,9 @@ class WhatIfEngine:
             base.other_income != Decimal("0")
             or base.estimated_tax_payments != Decimal("0")
             or base.qualifying_children != 0
+            or base.car_loan_interest != Decimal("0")
+            or (base.advance_child_tax_credit or Decimal("0")) != 0
+            or (base.economic_impact_payment_3 or Decimal("0")) != 0
             or shared_adjustments
             or shared_itemized
         )

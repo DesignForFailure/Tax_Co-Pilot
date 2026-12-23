@@ -104,7 +104,7 @@
             <div><label>Last Name</label><input type="text" name="p_last" required></div>
         </div>
         <div class="form-row">
-            <div><label><input type="checkbox" name="p_65" value="1"> Born before January 2, 1960 (65 or older)</label></div>
+            <div><label><input type="checkbox" name="p_65" value="1"> 65 or older at year end (born before January 2 of the tax year minus 64)</label></div>
             <div><label><input type="checkbox" name="p_blind" value="1"> Legally blind</label></div>
         </div>
 
@@ -168,6 +168,23 @@
             <div><label>Reservist Travel &gt;100mi (Form 2106)</label><input type="text" name="p_reservist_travel" placeholder="0"></div>
         </div>
 
+        <div class="section-header">
+            <h3>Age, Coverage and Status</h3>
+        </div>
+        <div class="form-row-3">
+            <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
+            <div><label>Workplace Retirement Plan</label><select name="p_plan"><option value="">Automatic (yes if active duty)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
+            <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="p_savings" placeholder="0"></div>
+        </div>
+        <div class="form-row">
+            <div><label>Taxpayer ID Type</label><select name="p_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
+            <div><label>US Tax Residency</label><select name="p_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
+        </div>
+        <div class="form-row">
+            <div><label>Qualified Tips (2025)</label><input type="text" name="p_tips" placeholder="0"></div>
+            <div><label>Qualified Overtime Premium (2025)</label><input type="text" name="p_overtime" placeholder="0"></div>
+        </div>
+
     </div>
 
     <div class="card spouse-section section-anchor" id="spouse_section">
@@ -178,7 +195,7 @@
             <div><label>Last Name</label><input type="text" name="s_last"></div>
         </div>
         <div class="form-row">
-            <div><label><input type="checkbox" name="s_65" value="1"> Born before January 2, 1960 (65 or older)</label></div>
+            <div><label><input type="checkbox" name="s_65" value="1"> 65 or older at year end (born before January 2 of the tax year minus 64)</label></div>
             <div><label><input type="checkbox" name="s_blind" value="1"> Legally blind</label></div>
         </div>
 
@@ -224,6 +241,23 @@
             <div><label>Reservist Travel &gt;100mi (Form 2106)</label><input type="text" name="s_reservist_travel" placeholder="0"></div>
         </div>
 
+        <div class="section-header">
+            <h3>Age, Coverage and Status</h3>
+        </div>
+        <div class="form-row-3">
+            <div><label>Age at Year End</label><input type="number" name="s_age" min="0" max="130"></div>
+            <div><label>Workplace Retirement Plan</label><select name="s_plan"><option value="">Automatic (yes if active duty)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
+            <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="s_savings" placeholder="0"></div>
+        </div>
+        <div class="form-row">
+            <div><label>Taxpayer ID Type</label><select name="s_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
+            <div><label>US Tax Residency</label><select name="s_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
+        </div>
+        <div class="form-row">
+            <div><label>Qualified Tips (2025)</label><input type="text" name="s_tips" placeholder="0"></div>
+            <div><label>Qualified Overtime Premium (2025)</label><input type="text" name="s_overtime" placeholder="0"></div>
+        </div>
+
     </div>
 
     <div class="card section-anchor" id="other-income">
@@ -245,6 +279,7 @@
         <div class="form-row">
             <div><label>HSA Contributions</label><input type="text" name="adj_hsa" placeholder="0"></div>
             <div><label>IRA Contributions</label><input type="text" name="adj_ira" placeholder="0"></div>
+            <div><label>Spouse IRA Contributions</label><input type="text" name="adj_spouse_ira" placeholder="0"></div>
         </div>
         <div class="form-row">
             <div><label>SE Tax Deduction</label><input type="text" name="adj_se_tax" placeholder="0"><p class="field-hint">Auto-calculated from 1099-NEC income when present; this manual value applies only without NEC income.</p></div>
@@ -266,6 +301,24 @@
             <div><label>Charitable (Cash)</label><input type="text" name="item_charitable_cash" placeholder="0"></div>
             <div><label>Charitable (Non-Cash)</label><input type="text" name="item_charitable_noncash" placeholder="0"></div>
         </div>
+    </div>
+
+    <div class="card section-anchor" id="situations">
+        <h2>Filing Situations</h2>
+        <div><label><input type="checkbox" name="nra_spouse" value="1"> My spouse is a nonresident alien</label></div>
+        <div><label><input type="checkbox" name="nra_election" value="1"> We elect to treat that spouse as a resident (IRC 6013(g) or (h), joint return)</label></div>
+        <div><label><input type="checkbox" name="community_allocated" value="1"> Married filing separately in a community property state: the amounts entered are already split</label></div>
+        <div><label><input type="checkbox" name="spouse_itemizes" value="1"> Married filing separately: my spouse itemizes</label></div>
+        <div><label><input type="checkbox" name="spouse_plan" value="1"> Married filing separately: my spouse has a workplace retirement plan</label></div>
+        <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately: we lived apart all year</label></div>
+        <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label></div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> Main home was not in the US for more than half the year (military stationed abroad counts as US)</label></div>
+        <div class="form-row-3">
+            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
+            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
+            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021"></div>
+        </div>
+        <div><label>Qualified Car Loan Interest (2025)</label><input type="text" name="car_loan_interest" placeholder="0"></div>
     </div>
 
     <div class="card section-anchor" id="dependents">
