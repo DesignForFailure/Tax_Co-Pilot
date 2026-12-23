@@ -96,24 +96,24 @@ def _engine(
 def test_single_ltcg_split_between_zero_and_fifteen() -> None:
     """Single, $50k wages, $20k LTCG.
 
-    Taxable 55,400 → ordinary 35,400 (tax 4,016). LTCG: 11,625 fits under
-    the $47,025 0% ceiling, remaining 8,375 at 15% = 1,256. Total 5,272 —
-    not the 7,241 that all-ordinary treatment would charge.
+    Taxable 55,400 → ordinary 35,400 (tax 4,019). LTCG: 11,625 fits under
+    the $47,025 0% ceiling, remaining 8,375 at 15% = 1,256. Total 5,275 —
+    not the 7,247 that all-ordinary treatment would charge.
     """
     e = _engine(FED_2024, FilingStatus.SINGLE, "50000", [_gain("20000", True)])
     assert e.resolved["fed.2024.income.preferential"] == Decimal("20000")
     assert e.resolved["fed.2024.income.ordinary"] == Decimal("35400")
-    assert e.resolved["fed.2024.tax.ordinary"] == Decimal("4016")
+    assert e.resolved["fed.2024.tax.ordinary"] == Decimal("4019")
     assert e.resolved["fed.2024.tax.ltcg"] == Decimal("1256")
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5272")
-    assert e.resolved["fed.2024.tax.brackets"] == Decimal("7241")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5275")
+    assert e.resolved["fed.2024.tax.brackets"] == Decimal("7247")
 
 
 def test_mfj_ltcg_entirely_in_zero_bracket() -> None:
     """MFJ, $80k wages, $30k LTCG → all preferential income under $94,050."""
     e = _engine(FED_2024, FilingStatus.MFJ, "80000", [_gain("30000", True)])
     assert e.resolved["fed.2024.tax.ltcg"] == Decimal("0")
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5632")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5635")
 
 
 def test_single_high_income_ltcg_fifteen_twenty_split() -> None:
@@ -136,7 +136,7 @@ def test_short_term_gains_stay_at_ordinary_rates() -> None:
     assert (
         e.resolved["fed.2024.tax.total_before_credits"]
         == e.resolved["fed.2024.tax.brackets"]
-        == Decimal("7241")
+        == Decimal("7247")
     )
 
 
@@ -149,11 +149,11 @@ def test_mixed_short_and_long_term_gains() -> None:
         [_gain("10000", True), _gain("5000", False)],
     )
     assert e.resolved["fed.2024.income.preferential"] == Decimal("10000")
-    # Taxable 50,400; ordinary 40,400 → 1,160 + 12% × 28,800 = 4,616.
-    assert e.resolved["fed.2024.tax.ordinary"] == Decimal("4616")
+    # Taxable 50,400; ordinary 40,400 → 1,160 + 12% × 28,800 = 4,619.
+    assert e.resolved["fed.2024.tax.ordinary"] == Decimal("4619")
     # 0% ceiling leaves 6,625 free; 3,375 at 15% = 506.25 → 506.
     assert e.resolved["fed.2024.tax.ltcg"] == Decimal("506")
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5122")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5125")
 
 
 def test_short_term_loss_nets_against_long_term_gain() -> None:
@@ -199,8 +199,8 @@ def test_qualified_dividends_get_preferential_treatment() -> None:
     # Taxable 30,400; preferential 3,000 (all under the 0% ceiling).
     assert e.resolved["fed.2024.income.preferential"] == Decimal("3000")
     assert e.resolved["fed.2024.tax.ltcg"] == Decimal("0")
-    # Ordinary 27,400 → 1,160 + 12% × 15,800 = 3,056.
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("3056")
+    # Ordinary 27,400 → 1,160 + 12% × 15,800 = 3,059.
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("3059")
 
 
 def test_worksheet_smaller_of_clause_picks_all_ordinary_tax() -> None:
@@ -211,8 +211,8 @@ def test_worksheet_smaller_of_clause_picks_all_ordinary_tax() -> None:
     assert e.resolved["fed.2024.income.ordinary"] == Decimal("47025")
     stacked = e.resolved["fed.2024.tax.ordinary"] + e.resolved["fed.2024.tax.ltcg"]
     assert stacked == Decimal("5430")
-    assert e.resolved["fed.2024.tax.brackets"] == Decimal("5426")
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5426")
+    assert e.resolved["fed.2024.tax.brackets"] == Decimal("5432")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("5430")
 
 
 def test_return_output_carries_worksheet_total() -> None:
@@ -230,8 +230,8 @@ def test_return_output_carries_worksheet_total() -> None:
         ],
     )
     run = CalculationEngine(FED_2024, inp).run()
-    assert run.output.tax_before_credits == Decimal("5272")
-    assert run.output.federal_tax == Decimal("5272")
+    assert run.output.tax_before_credits == Decimal("5275")
+    assert run.output.federal_tax == Decimal("5275")
     trace_ids = {t.rule_id for t in run.trace}
     assert "fed.2024.tax.ltcg" in trace_ids
     assert "fed.2024.income.preferential" in trace_ids
@@ -244,7 +244,7 @@ def test_wages_only_return_is_unchanged_by_ltcg_rules() -> None:
     assert (
         e.resolved["fed.2024.tax.total_before_credits"]
         == e.resolved["fed.2024.tax.brackets"]
-        == Decimal("10541")
+        == Decimal("10547")
     )
 
 

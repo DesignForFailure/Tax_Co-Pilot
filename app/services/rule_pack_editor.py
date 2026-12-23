@@ -525,7 +525,7 @@ def save_rule(
     found = False
     for i, r in enumerate(rule_list):
         if r.get("id") == rule_id:
-            rule_list[i] = rule_data
+            rule_list[i] = _keep_unedited_settings(r, rule_data)
             found = True
             break
     if not found:
@@ -542,6 +542,28 @@ def save_rule(
         manifest_path = candidates[0] if candidates else manifest_path
     _atomic_write_yaml(manifest_path, manifest_data)
     _atomic_write_yaml(rules_path, rules_yaml)
+
+
+def _keep_unedited_settings(
+    existing: dict[str, Any], updated: dict[str, Any]
+) -> dict[str, Any]:
+    """Protect rule settings the form editor has no controls for.
+
+    Without this, saving from the form would silently drop a bracket table's
+    ``tax_table`` option, or replace an ``eic_table`` rule with another type.
+    """
+    if existing.get("type") == "eic_table" and updated.get("type") != "eic_table":
+        raise ValueError(
+            "This is an eic_table rule, which the form editor cannot edit; "
+            "change the pack's rules.yaml instead"
+        )
+    if (
+        existing.get("type") == updated.get("type") == "bracket_table"
+        and "tax_table" in existing
+        and "tax_table" not in updated
+    ):
+        return {**updated, "tax_table": existing["tax_table"]}
+    return updated
 
 
 def delete_rule(

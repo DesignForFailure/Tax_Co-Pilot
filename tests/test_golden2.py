@@ -81,8 +81,8 @@ def test_single_w2_mfj() -> None:
     assert run.output.gross_income == Decimal("85000.00")
     assert run.output.standard_deduction == Decimal("29200")
     assert run.output.taxable_income == Decimal("55800")
-    assert run.output.federal_tax == Decimal("6232")
-    assert run.output.refund_or_owed == Decimal("5768")
+    assert run.output.federal_tax == Decimal("6235")
+    assert run.output.refund_or_owed == Decimal("5765")
 
 
 def test_trace_completeness() -> None:
@@ -170,12 +170,44 @@ def test_trace_completeness() -> None:
         "fed.2024.credits.eic.phase_in_rate",
         "fed.2024.credits.eic.phase_out_start",
         "fed.2024.credits.eic.phase_out_rate",
-        "fed.2024.credits.eic.phase_in_amount",
-        "fed.2024.credits.eic.phase_out_amount",
         "fed.2024.credits.eic.tentative",
         "fed.2024.credits.eic.investment_income",
         "fed.2024.credits.eic.eligible",
         "fed.2024.credits.eic.final",
+        # Added with the Tax Table / EIC Table and filing-situation rules.
+        "fed.2024.gross_income.ss_mfs_flag",
+        "fed.2024.gross_income.ss_base_effective",
+        "fed.2024.gross_income.ss_upper_effective",
+        "fed.2024.adjustments.sli_lower",
+        "fed.2024.adjustments.sli_upper",
+        "fed.2024.adjustments.sli_eligible",
+        "fed.2024.adjustments.sli_magi",
+        "fed.2024.adjustments.sli_ratio",
+        "fed.2024.adjustments.ira_magi",
+        "fed.2024.adjustments.ira_cov_lower",
+        "fed.2024.adjustments.ira_cov_upper",
+        "fed.2024.adjustments.ira_sp_lower",
+        "fed.2024.adjustments.ira_sp_upper",
+        "fed.2024.adjustments.ira_sp_rule",
+        "fed.2024.adjustments.ira_compensation",
+        "fed.2024.adjustments.ira_primary_only",
+        "fed.2024.adjustments.ira_primary_units",
+        "fed.2024.adjustments.ira_primary",
+        "fed.2024.adjustments.ira_spouse_only",
+        "fed.2024.adjustments.ira_spouse_units",
+        "fed.2024.adjustments.ira_spouse",
+        "fed.2024.deductions.dependent_floor",
+        "fed.2024.deductions.dependent_addon",
+        "fed.2024.credits.eic.earned_amount",
+        "fed.2024.credits.eic.phase_out_base",
+        "fed.2024.credits.eic.investment_test",
+        "fed.2024.credits.eic.status_eligible",
+        "fed.2024.credits.saver.limit_50",
+        "fed.2024.credits.saver.limit_20",
+        "fed.2024.credits.saver.limit_10",
+        "fed.2024.credits.saver.rate",
+        "fed.2024.credits.saver.final",
+        "fed.2024.credits.care.eligible",
         "fed.2024.credits.edu.phaseout_lower",
         "fed.2024.credits.edu.phaseout_upper",
         "fed.2024.credits.edu.eligible",
@@ -205,8 +237,6 @@ def test_trace_completeness() -> None:
         "fed.2024.adjustments.military_moving",
         "fed.2024.adjustments.reservist_travel",
         "fed.2024.credits.eic.earned_income_elected",
-        "fed.2024.credits.eic.phase_in_elected",
-        "fed.2024.credits.eic.phase_out_elected",
         "fed.2024.credits.eic.tentative_elected",
         "fed.2024.deductions.additional_rate",
         "fed.2024.deductions.additional_standard",

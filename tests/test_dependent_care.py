@@ -171,7 +171,7 @@ def test_credit_is_nonrefundable() -> None:
 def test_no_care_inputs_changes_nothing() -> None:
     e, _ = _run(FED_2024, FilingStatus.SINGLE, "85000")
     assert e.resolved["fed.2024.credits.care.final"] == Decimal("0")
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("10541")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("10547")
 
 
 @pytest.mark.parametrize("pack", [FED_2023, FED_2025])

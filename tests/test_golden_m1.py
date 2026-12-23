@@ -297,11 +297,11 @@ def test_ss_benefits_max_85_percent_taxed() -> None:
 @pytest.mark.parametrize(
     "fs,std_ded,first_bracket_top,expected_tax",
     [
-        (FilingStatus.SINGLE, Decimal("14600"), Decimal("11600"), Decimal("1160")),
-        (FilingStatus.MFJ, Decimal("29200"), Decimal("23200"), Decimal("2320")),
-        (FilingStatus.MFS, Decimal("14600"), Decimal("11600"), Decimal("1160")),
-        (FilingStatus.HOH, Decimal("21900"), Decimal("16550"), Decimal("1655")),
-        (FilingStatus.QSS, Decimal("29200"), Decimal("23200"), Decimal("2320")),
+        (FilingStatus.SINGLE, Decimal("14600"), Decimal("11600"), Decimal("1163")),
+        (FilingStatus.MFJ, Decimal("29200"), Decimal("23200"), Decimal("2323")),
+        (FilingStatus.MFS, Decimal("14600"), Decimal("11600"), Decimal("1163")),
+        (FilingStatus.HOH, Decimal("21900"), Decimal("16550"), Decimal("1658")),
+        (FilingStatus.QSS, Decimal("29200"), Decimal("23200"), Decimal("2323")),
     ],
 )
 def test_bracket_boundary_exact(

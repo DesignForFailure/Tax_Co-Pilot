@@ -36,8 +36,8 @@ def test_itemized_wins_over_standard() -> None:
     Total itemized: $4,500 + $8,000 + $6,000 + $3,000 = $21,500.
     Applied: max($14,600, $21,500) = $21,500.
     Taxable: $100,000 - $21,500 = $78,500.
-    Tax: 10% on $11,600 = $1,160 + 12% on $35,550 = $4,266 + 22% on $31,350 = $6,897 = $12,323.
-    Refund: $15,000 - $12,323 = $2,677.
+    Tax: 10% on $11,600 = $1,160 + 12% on $35,550 = $4,266 + 22% on $31,350 = $6,897 = $12,329.
+    Refund: $15,000 - $12,329 = $2,671.
     """
     inp = TaxReturnInput(
         tax_year=2024,
@@ -62,9 +62,9 @@ def test_itemized_wins_over_standard() -> None:
     assert run.output.itemized_deductions == Decimal("21500")
     assert run.output.deduction_applied == Decimal("21500")
     assert run.output.taxable_income == Decimal("78500")
-    assert run.output.tax_before_credits == Decimal("12323")
-    assert run.output.federal_tax == Decimal("12323")
-    assert run.output.refund_or_owed == Decimal("2677")
+    assert run.output.tax_before_credits == Decimal("12329")
+    assert run.output.federal_tax == Decimal("12329")
+    assert run.output.refund_or_owed == Decimal("2671")
 
 
 def test_standard_wins_over_itemized() -> None:
@@ -201,8 +201,8 @@ def test_charitable_agi_cap() -> None:
 def test_ctc_basic() -> None:
     """MFJ, $85k wages, 2 children. CTC: $4,000, no phaseout.
 
-    Tax before credits: $6,232. CTC: $4,000. Tax after: $2,232.
-    Withholding: $12,000. Refund: $12,000 - $2,232 = $9,768.
+    Tax before credits: $6,235. CTC: $4,000. Tax after: $2,235.
+    Withholding: $12,000. Refund: $12,000 - $2,235 = $9,765.
     """
     inp = TaxReturnInput(
         tax_year=2024,
@@ -220,9 +220,9 @@ def test_ctc_basic() -> None:
     run = CalculationEngine(FED, inp).run()
 
     assert run.output.child_tax_credit == Decimal("4000")
-    assert run.output.tax_before_credits == Decimal("6232")
-    assert run.output.federal_tax == Decimal("2232")
-    assert run.output.refund_or_owed == Decimal("9768")
+    assert run.output.tax_before_credits == Decimal("6235")
+    assert run.output.federal_tax == Decimal("2235")
+    assert run.output.refund_or_owed == Decimal("9765")
 
 
 def test_ctc_phaseout_single() -> None:

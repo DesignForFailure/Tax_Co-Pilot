@@ -84,6 +84,9 @@ STD_2024 = {"single": Decimal("14600"), "mfj": Decimal("29200"), "hoh": Decimal(
 
 def reference_tax(taxable: Decimal, status: str) -> Decimal:
     """Independent cumulative bracket tax from the constants above."""
+    if taxable < 100000:
+        # Tax Table: rows above $3,000 are $50 wide and taxed at their midpoint.
+        taxable = (taxable // 50) * 50 + 25
     total = Decimal("0")
     lower = Decimal("0")
     for upper, rate in BRACKETS_2024[status]:
@@ -350,7 +353,7 @@ def test_2023_first_bracket_edge() -> None:
     """2023 single 10% bracket tops at $11,000."""
     e, _ = _simple(str(Decimal("11000") + Decimal("13850")), year=2023)
     assert e.resolved["fed.2023.taxable_income"] == Decimal("11000")
-    assert e.resolved["fed.2023.tax.brackets"] == Decimal("1100")
+    assert e.resolved["fed.2023.tax.brackets"] == Decimal("1103")
 
 
 def test_2025_obbba_standard_deduction_edge() -> None:

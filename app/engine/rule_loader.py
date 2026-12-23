@@ -55,6 +55,15 @@ _ALLOWED_EXPR_CHARS = set(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_+-*/(),. "
 )
 _ALLOWED_FUNCS = {"max", "min"}
+# Reference-valued fields of an eic_table rule besides earned_income and agi.
+EIC_TABLE_PARAMS = (
+    "phase_in_rate",
+    "earned_amount",
+    "max_credit",
+    "phase_out_start",
+    "phase_out_rate",
+    "phase_out_base",
+)
 _ALLOWED_ROUNDING_MODES = {"ROUND_HALF_UP", "ROUND_DOWN", "ROUND_UP"}
 # Rule ids flow into HTML templates and JS-string contexts; a conservative
 # charset keeps quotes, angle brackets, and whitespace out of that path.
@@ -389,6 +398,29 @@ def _validate_bracket_table_rule(rule: dict[str, Any]) -> None:
             prev_upper = upper
 
 
+def _validate_tax_table_option(rule: dict[str, Any]) -> None:
+    table = rule.get("tax_table")
+    if table is None:
+        return
+    rid = rule.get("id", "<unknown>")
+    if not isinstance(table, dict) or set(table) != {"below"}:
+        raise RulePackError(f"Rule {rid} tax_table must be a mapping with only 'below'")
+    try:
+        Decimal(str(table["below"]))
+    except InvalidOperation as e:
+        raise RulePackError(f"Rule {rid} tax_table.below must be numeric") from e
+
+
+def _validate_eic_table_rule(rule: dict[str, Any]) -> None:
+    rid = rule.get("id", "<unknown>")
+    for name in ("earned_income", "agi", *EIC_TABLE_PARAMS):
+        spec = rule.get(name)
+        if not isinstance(spec, dict) or set(spec) not in ({"ref"}, {"literal"}):
+            raise RulePackError(
+                f"Rule {rid} (eic_table) '{name}' must be a {{ref: ...}} or {{literal: ...}}"
+            )
+
+
 def _validate_matrix_table(
     rid: str, node: Any, remaining_dims: int, path: tuple[str, ...]
 ) -> None:
@@ -522,6 +554,12 @@ class RulePack:
 
         id_prefix = _jurisdiction_prefix(jurisdiction)
 
+        sources = manifest.get("sources", {})
+        if not isinstance(sources, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in sources.items()
+        ):
+            raise RulePackError("manifest.yaml 'sources' must map group names to citation text")
+
         constants = rules_yaml.get("constants", {}) or {}
         if not isinstance(constants, dict):
             raise RulePackError("rules.yaml 'constants' must be a mapping")
@@ -552,7 +590,14 @@ class RulePack:
                 )
             if rid in rules:
                 raise RulePackError(f"Duplicate rule id: {rid}")
-            if rtype not in {"sum", "formula", "lookup", "bracket_table", "matrix_lookup"}:
+            if rtype not in {
+                "sum",
+                "formula",
+                "lookup",
+                "bracket_table",
+                "matrix_lookup",
+                "eic_table",
+            }:
                 raise RulePackError(f"Unsupported rule type for {rid}: {rtype}")
             if not isinstance(r.get("description", ""), str):
                 raise RulePackError(f"Rule {rid} description must be a string")
@@ -572,6 +617,9 @@ class RulePack:
                 _validate_lookup_rule(r)
             elif rtype == "bracket_table":
                 _validate_bracket_table_rule(r)
+                _validate_tax_table_option(r)
+            elif rtype == "eic_table":
+                _validate_eic_table_rule(r)
             elif rtype == "matrix_lookup":
                 _validate_matrix_lookup_rule(r)
 
