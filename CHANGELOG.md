@@ -10,6 +10,26 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+- **Federal packs for tax years 2021 and 2022** (including the 2021 American Rescue Plan credits and recovery rebate).
+- Tax Table and EIC Table lookups (new `tax_table` bracket option and `eic_table` rule type), saver's credit, 2025 Schedule 1-A deductions, dependent standard deduction, and calculate-page fields for them.
+- `sources` in federal pack manifests, naming the IRS documents behind the figures.
+- `scripts/crosscheck_tax_tables.py`, which downloads the IRS PDFs and compares every Tax Table and EIC Table row for 2021-2025.
+
+### Changed
+- **Federal 2023-2025 results change** (packs are now version 2.0.0). Tax on taxable income under $100,000 and the earned income credit now come from the IRS tables, so amounts differ by a few dollars. Saved runs keep their stored results and still verify.
+- Situations that are not modeled are now refused with an explanation: dual-status and nonresident returns, a nonresident alien spouse without the IRC 6013(g)/(h) election, married filing separately with a community property domicile unless the amounts are already split, IRA contributions with both a workplace plan and Social Security benefits, and 2021 returns without the advance payment amounts.
+
+### Fixed (federal 2023-2025)
+- Student loan interest had no income phaseout and was allowed when married filing separately.
+- IRA deductions ignored the workplace-plan phaseout, the age 50 amount and the compensation limit.
+- Qualifying surviving spouse used the joint thresholds for Additional Medicare Tax and the child tax credit.
+- Dependent care credit was allowed when married filing separately.
+- The childless earned income credit had no age test, and the credit no Social Security number test.
+- No limited standard deduction for dependents, and none of zero when a separate-filing spouse itemizes.
+- Married filing separately and living apart all year did not use the single Social Security benefit thresholds.
+- 2025 lacked the tips, overtime, car loan interest and senior deductions.
+
 ### Corrected
 - **Correction to the 1.0.0 entry below.** That entry describes the release as "verified by 695 tests with every tax parameter source-checked". The repository does not record a source for each figure: the rule-pack manifests have no source or citation field, and source comments appear only in some rule-pack files (for example the 2025 federal pack and the Georgia packs), not for every figure. The 1.0.0 entry is left unchanged as history. Please check the figures that matter to you against the official sources for that tax year (IRS Revenue Procedures, form instructions and publications, and each state's revenue department), as described under "Rule Pack Sources" in `README.md`. This line says what the repository records; it does not say any figure is wrong. No rule-pack file or checksum changed.
 

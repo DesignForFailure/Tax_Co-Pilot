@@ -54,7 +54,7 @@ The loader accepts either the canonical names (`manifest.yaml` / `rules.yaml`) o
 
 ## 3. Manifest Format
 
-The manifest is intentionally minimal — three required fields:
+The manifest is intentionally minimal — three required fields (plus an optional `sources` mapping of parameter group to the official document it came from; keys and values are strings):
 
 ```yaml
 version: "1.0.0"
@@ -81,7 +81,7 @@ The loader enforces this at load time — a rule whose ID does not start with th
 
 ---
 
-## 4. The Five Rule Types
+## 4. The Rule Types
 
 ### 4.1 `formula` — Arithmetic over named inputs
 
@@ -188,6 +188,7 @@ Bracket rules:
 - Each filing status must be a non-empty list.
 - Required fields per bracket entry: `lower`, `rate`. (`upper` is optional only for the final bracket.)
 - The `tables` mapping must include every filing status your users may file under.
+- Optional `tax_table: { below: "100000" }` applies the rates to the midpoint of the IRS Tax Table row whenever the input is below that amount.
 
 ### 4.5 `matrix_lookup` — Multi-dimensional constant lookup
 
@@ -219,6 +220,26 @@ Matrix lookup rules:
 - Table keys must be **strings** — quote numeric keys in YAML (`"2":` not `2:`). Numeric key values are canonicalized before lookup, so a rule result of `2.00` indexes key `"2"`.
 - Like `lookup`, matrix rules return the raw table value and do not need `rounding` or `inputs` fields.
 - An unknown key value fails the calculation with an error naming the dimension, the failing key, and the available keys — clamp open-ended inputs (e.g. `min(children, 3)`) with an upstream `formula` rule.
+
+---
+
+### 4.6 `eic_table` — IRS earned income credit table
+
+Reproduces the printed EIC Table: $50 rows computed at their midpoint, with the phaseout looked up on AGI as well when it differs from earned income. It requires `earned_income`, `agi`, `phase_in_rate`, `earned_amount`, `max_credit`, `phase_out_start`, `phase_out_rate` and `phase_out_base`, each a `ref` or `literal`. The web editor cannot edit this type; change `rules.yaml`.
+
+```yaml
+- id: "fed.2024.credits.eic.tentative"
+  type: "eic_table"
+  description: "EIC from the EIC Table"
+  earned_income: { ref: "fed.2024.credits.eic.earned_income" }
+  agi: { ref: "fed.2024.agi.total" }
+  phase_in_rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
+  earned_amount: { ref: "fed.2024.credits.eic.earned_amount" }
+  max_credit: { ref: "fed.2024.credits.eic.max_credit" }
+  phase_out_start: { ref: "fed.2024.credits.eic.phase_out_start" }
+  phase_out_rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
+  phase_out_base: { ref: "fed.2024.credits.eic.phase_out_base" }
+```
 
 ---
 
