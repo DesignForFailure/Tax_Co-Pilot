@@ -262,6 +262,12 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     care_married_ok = not married_hoh or (
         inputs.lived_apart_all_year and inputs.dependent_care_qualifying_persons > 0
     )
+    # IRC 7703(b): such a person is unmarried for joint-return rules only if they
+    # lived apart and keep a home for a child.
+    unmarried_ok = not married_hoh or (
+        inputs.lived_apart_all_year
+        and eic_children + inputs.dependent_care_qualifying_persons > 0
+    )
     combat = [tp.nontaxable_combat_pay for tp in inputs.taxpayers]
     unclaimed = inputs.can_be_claimed_as_dependent and inputs.dependency_not_claimed
     claimed = inputs.can_be_claimed_as_dependent and not inputs.dependency_not_claimed
@@ -270,6 +276,7 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
 
     return {
         "input.flag.eic_married_ok": _flag(eic_married_ok),
+        "input.flag.unmarried_ok": _flag(unmarried_ok),
         "input.flag.care_married_ok": _flag(care_married_ok),
         "input.eic.extra_children": Decimal(inputs.eic_only_children),
         "input.military.combat_pay_first": combat[0] if combat else zero,

@@ -589,3 +589,48 @@ def test_qualifying_child_answer_is_read_from_the_form(
     assert parse_tax_input_from_form(form, YEARS).qualifying_child_of_another is expected
     page = Path("app/templates/pages/calculate.html").read_text()
     assert 'name="qc_of_another"' in page
+
+
+# IRC 224(f), 225(e), 151(d)(5)(C)(v), 221(e)(2) and 25A(g)(6): a married person
+# gets these only on a joint return. Head of household through a nonresident
+# spouse is still married unless IRC 7703(b) applies.
+def _married_hoh(year: int, *, lived_apart: bool, **fields: Any) -> Any:
+    fields.setdefault(
+        "primary", _pay(50000, qualified_overtime=5000, age_at_year_end=40)
+    )
+    return make(
+        year,
+        "hoh",
+        50000,
+        nonresident_alien_spouse=True,
+        lived_apart_all_year=lived_apart,
+        state_of_residence="GA",
+        **fields,
+    )
+
+
+def test_married_head_of_household_gets_no_tips_overtime_or_senior_deduction() -> None:
+    primary = _pay(50000, qualified_overtime=5000, qualified_tips=1000, is_65_or_older=True)
+    got = values(_married_hoh(2025, lived_apart=False, primary=primary))
+    assert got["schedule1a.overtime"] == 0
+    assert got["schedule1a.tips"] == 0
+    assert got["schedule1a.senior"] == 0
+
+
+def test_head_of_household_living_apart_with_a_child_keeps_overtime() -> None:
+    got = values(_married_hoh(2025, lived_apart=True, qualifying_children=1))
+    assert got["schedule1a.overtime"] == 5000
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_married_head_of_household_gets_no_student_loan_or_education_benefit(year: int) -> None:
+    fields: dict[str, Any] = {
+        "adjustments": AdjustmentsData(student_loan_interest=Decimal(1000)),
+        "llc_expenses": Decimal(5000),
+    }
+    got = values(_married_hoh(year, lived_apart=False, **fields))
+    assert got["adjustments.student_loan"] == 0
+    assert got["credits.edu.llc"] == 0
+    apart = values(_married_hoh(year, lived_apart=True, qualifying_children=1, **fields))
+    assert apart["adjustments.student_loan"] == 1000
+    assert apart["credits.edu.llc"] > 0

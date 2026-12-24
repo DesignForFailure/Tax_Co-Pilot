@@ -517,8 +517,9 @@ rules:
     description: "Student loan interest deduction: capped at $2,500, phased out by MAGI, not allowed for MFS or dependents"
     form_line: "Schedule 1 Line 21"
     type: "formula"
-    expression: "min(paid, cap) * (one - ratio) * eligible * (one - dep)"
+    expression: "min(paid, cap) * (one - ratio) * eligible * (one - dep) * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       paid: { ref: "input.adjustments.student_loan_interest" }
       cap: { literal: "2500" }
       ratio: { ref: "fed.2023.adjustments.sli_ratio" }
@@ -1874,8 +1875,9 @@ rules:
     description: "MAGI phaseout ratio (Form 8863 lines 2-6; AGI used as MAGI — foreign exclusions unmodeled)"
     form_line: "Form 8863 Line 6"
     type: "formula"
-    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep)"
+    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       upper: { ref: "fed.2023.credits.edu.phaseout_upper" }
       lower: { ref: "fed.2023.credits.edu.phaseout_lower" }
       agi: { ref: "fed.2023.agi.total" }

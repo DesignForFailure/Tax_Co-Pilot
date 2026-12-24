@@ -69,3 +69,4 @@
 - [2026-12-24] rule_packs/federal/2021-2025, app/{models/forms,services/form_mapper}.py, forms, calculate and what-if templates, tests, ROADMAP, CHANGELOG: fixed QSS Social Security thresholds, 2025 ACTC SSN test, missing form lines and 2021 what-if inputs; listed known gaps.
 - [2026-12-24] rule_packs/federal/2021-2025, app/{models/domain,engine/scenario_checks,route_helpers/form_parsing}.py, calculate template, tests: unclaimed dependents keep education and saver's credits; spouse IRA refused on non-joint returns.
 - [2026-12-24] rule_packs/federal/2021-2025, domain, scenario checks, form, tests: EIC for claimable filers with a child follows Pub. 596 Rule 10; student loan interest barred only when claimed.
+- [2026-12-24] rule_packs/federal/2021-2025, app/engine/scenario_checks.py, tests: joint-return-only items are denied to a married head of household who is not unmarried under IRC 7703(b).

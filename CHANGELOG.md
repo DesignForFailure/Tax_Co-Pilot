@@ -42,6 +42,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - 2021 form lines 12, 30 and 31 and 2025 line 13b were missing from the form view and export.
 - The what-if page lacked the inputs a 2021 return requires.
 - Spouse IRA contributions were deducted on returns that are not joint; they are now refused.
+- A married head of household with a nonresident spouse received deductions and credits that need a joint return (tips, overtime, senior, student loan interest, education).
 - A filer who can be claimed as a dependent but is not claimed had no education credit, saver's credit or student loan interest deduction.
 - A claimable filer with a child lost the earned income credit even when not another taxpayer's qualifying child; the form now asks.
 - The capital loss carryover was reduced even when the loss saved no tax.

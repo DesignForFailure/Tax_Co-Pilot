@@ -590,8 +590,9 @@ rules:
     description: "Student loan interest deduction: capped at $2,500, phased out by MAGI, not allowed for MFS or dependents"
     form_line: "Schedule 1 Line 21"
     type: "formula"
-    expression: "min(paid, cap) * (one - ratio) * eligible * (one - dep)"
+    expression: "min(paid, cap) * (one - ratio) * eligible * (one - dep) * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       paid: { ref: "input.adjustments.student_loan_interest" }
       cap: { literal: "2500" }
       ratio: { ref: "fed.2025.adjustments.sli_ratio" }
@@ -1240,8 +1241,9 @@ rules:
     description: "Qualified tips deduction (up to $25,000)"
     form_line: "Schedule 1-A Line 13"
     type: "formula"
-    expression: "max(min(tips, cap) - units * hundred, 0) * joint * ssn"
+    expression: "max(min(tips, cap) - units * hundred, 0) * joint * ssn * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       tips: { ref: "input.sched1a.tips" }
       cap: { literal: "25000" }
       units: { ref: "fed.2025.schedule1a.tips_units" }
@@ -1255,8 +1257,9 @@ rules:
     description: "Qualified overtime deduction (up to $12,500; $25,000 joint)"
     form_line: "Schedule 1-A Line 21"
     type: "formula"
-    expression: "max(min(overtime, cap) - units * hundred, 0) * joint * ssn"
+    expression: "max(min(overtime, cap) - units * hundred, 0) * joint * ssn * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       overtime: { ref: "input.sched1a.overtime" }
       cap: { ref: "fed.2025.schedule1a.overtime_cap" }
       units: { ref: "fed.2025.schedule1a.tips_units" }
@@ -1295,8 +1298,9 @@ rules:
     description: "Enhanced deduction for seniors: $6,000 each less 6% of excess MAGI"
     form_line: "Schedule 1-A Line 37"
     type: "formula"
-    expression: "max(full - max(agi - start, 0) * rate, 0) * seniors * joint"
+    expression: "max(full - max(agi - start, 0) * rate, 0) * seniors * joint * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       full: { literal: "6000" }
       agi: { ref: "fed.2025.agi.total" }
       start: { ref: "fed.2025.schedule1a.senior_start" }
@@ -2174,8 +2178,9 @@ rules:
     description: "MAGI phaseout ratio (Form 8863 lines 2-6; AGI used as MAGI — foreign exclusions unmodeled)"
     form_line: "Form 8863 Line 6"
     type: "formula"
-    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep)"
+    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       upper: { ref: "fed.2025.credits.edu.phaseout_upper" }
       lower: { ref: "fed.2025.credits.edu.phaseout_lower" }
       agi: { ref: "fed.2025.agi.total" }
