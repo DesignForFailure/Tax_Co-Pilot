@@ -29,9 +29,10 @@ from typing import Any
 import pytest
 from starlette.datastructures import FormData
 
+from app.engine.calculator import CalculationEngine
 from app.engine.scenario_checks import UnsupportedScenarioError, result_notices
 from app.engine.whatif import WhatIfEngine
-from app.models.domain import Form1099NECData, W2Data
+from app.models.domain import Form1099NECData, StudentStatus, W2Data
 from app.route_helpers.form_parsing import parse_tax_input_from_form
 from app.services.csv_import import import_csv
 from tests.test_historical_federal import PACKS, make, values
@@ -360,6 +361,7 @@ def test_claimable_filer_gets_no_care_credit_and_is_told(year: int, unclaimed: b
         "the app gives none to a filer who can be claimed",
         "child under 13",
         "disabled qualifying person can still count",
+        "lived apart for the last 6 months",
         "Form 2441 instructions, Qualifying Person(s), item 3",
         "by hand",
         "can be too low",
@@ -374,6 +376,67 @@ def test_listed_care_limit_says_no_credit_is_given(path: Path) -> None:
         for x in path.read_text().splitlines()
         if "Dependent care credit" in x and ("can be claimed" in x or "can claim you" in x)
     ]
-    for part in ("child under 13", "disabled qualifying person", "item 3", "by hand", "too low"):
+    for part in (
+        "child under 13",
+        "lived apart for the last 6 months",
+        "disabled qualifying person",
+        "item 3",
+        "by hand",
+        "too low",
+    ):
         assert part in line, part
     assert "none is given" in line or "the app gives none" in line
+
+
+# Form 2441 instructions, special rule for children of divorced or separated
+# parents or parents who live apart (IRC 21(e)(5)): the custodial parent's child
+# can count although the parent cannot claim them. The packs still give nothing.
+def test_care_notice_names_parents_living_apart() -> None:
+    primary = {
+        "age_at_year_end": 22,
+        "student_status": StudentStatus.FULL_TIME,
+        "w2s": [W2Data(wages=Decimal(30000), federal_withheld=Decimal(1500))],
+    }
+    inputs = make(
+        2024,
+        "hoh",
+        primary=primary,
+        can_be_claimed_as_dependent=True,
+        eic_only_children=1,
+        dependent_care_expenses=Decimal(3000),
+        dependent_care_qualifying_persons=1,
+    )
+    run = CalculationEngine(PACKS[2024], inputs).run()
+    assert run.output.dependent_care_credit == 0
+    assert run.output.refund_or_owed == 3733
+    (notice,) = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
+    assert "lived apart for the last 6 months of the year" in notice
+    assert "the parent the child lived with for more nights" in notice
+    assert "That is right for a child under 13" not in notice
+
+
+OLDER_CARE_NOTICE = (
+    "Dependent care credit: self-employment income is not reduced here by the deductible "
+    "part of self-employment tax (Form 2441), so the credit can be too high when that "
+    "income is below the expense limit. Check it by hand."
+)
+
+
+@pytest.mark.parametrize("claimable", [True, False])
+def test_care_notices_do_not_clash(claimable: bool) -> None:
+    inputs = make(
+        2024,
+        "single",
+        5000,
+        primary={"w2s": _w2(5000, 5000), "form_1099_necs": _nec(2000)},
+        can_be_claimed_as_dependent=claimable,
+        dependent_care_expenses=Decimal(3000),
+        dependent_care_qualifying_persons=1,
+    )
+    care = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
+    if claimable:
+        (notice,) = care
+        assert "the app gives none" in notice
+        assert "can be too high" not in notice
+    else:
+        assert care == [OLDER_CARE_NOTICE]

@@ -356,12 +356,20 @@ def result_notices(inputs: TaxReturnInput) -> list[str]:
     if inputs.dependent_care_expenses > 0 and inputs.can_be_claimed_as_dependent:
         notices.append(
             "Dependent care credit: the app gives none to a filer who can be claimed as a "
-            "dependent. That is right for a child under 13, who counts only if you can claim "
-            "the child. A disabled qualifying person can still count (Form 2441 instructions, "
-            "Qualifying Person(s), item 3): if you paid for the care of one, figure Form 2441 "
-            "by hand, because the app's result can be too low."
+            "dependent. A child under 13 normally counts only if you can claim the child. But "
+            "if the child's parents are divorced, legally separated or lived apart for the last"
+            " 6 months of the year, the child can still count for the parent the child lived "
+            "with for more nights. A disabled qualifying person can still count too (Form 2441 "
+            "instructions, Qualifying Person(s), item 3 and the special rule for children of "
+            "divorced or separated parents or parents who live apart). If you paid for the care"
+            " of one of these, figure Form 2441 by hand, because the app's result can be too "
+            "low."
         )
-    if inputs.dependent_care_expenses > 0 and inputs.total_self_employment_income() > 0:
+    if (
+        inputs.dependent_care_expenses > 0
+        and inputs.total_self_employment_income() > 0
+        and not inputs.can_be_claimed_as_dependent
+    ):
         notices.append(
             "Dependent care credit: self-employment income is not reduced here by the "
             "deductible part of self-employment tax (Form 2441), so the credit can be too "
