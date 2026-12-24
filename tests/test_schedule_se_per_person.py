@@ -265,3 +265,115 @@ def test_closed_gaps_are_no_longer_listed() -> None:
         assert "household W-2 Box 1 wages" not in text
         assert "Child credits are still calculated" not in text
         assert "still gets child credits" not in text
+
+
+# Pub. 501, Joint Return Test (IRC 152(b)(2)): joint filers can be claimed only
+# when they file just to get back withheld or estimated tax.
+JOINT_SENTENCE = (
+    "If you file jointly for any reason other than only getting back withheld or "
+    "estimated tax, nobody can claim either of you, so clear the box and keep the dependents"
+)
+EXCEPTION = (
+    " If that person is not required to file and either does not file or files only "
+    "to get back withheld or estimated tax, clear the box instead."
+)
+NOT_JOINT = (
+    "You ticked 'Someone can claim me as a dependent', so you cannot claim dependents "
+    "(on a joint return, neither of you can): enter 0 for Qualifying Children and "
+    "Other Dependents. A child who counts for the earned income credit goes in the "
+    "EIC children field."
+)
+
+
+def _refusal(year: int, status: str, **fields: Any) -> str:
+    with pytest.raises(UnsupportedScenarioError) as error:
+        values(make(year, status, 30000, can_be_claimed_as_dependent=True, **fields))
+    return str(error.value)
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_joint_refusal_first_says_to_clear_the_box(year: int) -> None:
+    message = _refusal(year, "mfj", qualifying_children=1)
+    assert message.startswith(
+        "You ticked 'Someone can claim me as a dependent' on a joint return. "
+        f"{JOINT_SENTENCE} (Pub. 501, Joint Return Test)."
+    )
+    assert "enter 0 for Qualifying Children and Other Dependents." in message
+    # A joint return that claims the credit is not one filed only for a refund.
+    assert "EIC children" not in message
+    assert message.endswith(EXCEPTION) is (year > 2021)
+
+
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize(
+    ("status", "fields"),
+    [
+        ("single", {"other_dependents": 1}),
+        ("mfs", {"qualifying_children": 1}),
+        ("qss", {"qualifying_children": 1}),
+        ("hoh", {"qualifying_children": 1}),
+        ("hoh", {"other_dependents": 1, "eic_only_children": 1}),
+    ],
+)
+def test_other_refusals_are_unchanged(year: int, status: str, fields: dict[str, Any]) -> None:
+    assert _refusal(year, status, **fields) == NOT_JOINT + (EXCEPTION if year > 2021 else "")
+
+
+# Pub. 501, Table 4: a relative who is not a qualifying child makes a head of
+# household only if the filer can claim them.
+@pytest.mark.parametrize("year", YEARS)
+def test_refusal_warns_about_head_of_household(year: int) -> None:
+    message = _refusal(year, "hoh", other_dependents=1)
+    assert message.startswith(NOT_JOINT)
+    assert message.endswith(
+        " If the box stays ticked, a parent or other relative who is not your qualifying "
+        "child does not make you head of household (Pub. 501, Table 4): without a "
+        "qualifying child, choose another filing status."
+    )
+
+
+def test_claimed_dependent_hint_covers_the_joint_return() -> None:
+    text = (PAGES / "calculate.html").read_text()
+    hint = text.split('name="claimed_dependent"')[1].split("</div>")[0]
+    assert f"Joint return. {JOINT_SENTENCE} (Pub. 501, Joint Return Test)." in hint
+    assert "When the box is right, you cannot claim dependents" in hint
+
+
+# Form 2441 instructions, Qualifying Person(s), item 3: a disabled person still
+# counts when the only bar to claiming them is that the filer can be claimed.
+# The packs give no care credit to such a filer, so the texts must say so.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("unclaimed", [False, True])
+def test_claimable_filer_gets_no_care_credit_and_is_told(year: int, unclaimed: bool) -> None:
+    inputs = make(
+        year,
+        "single",
+        60000,
+        can_be_claimed_as_dependent=True,
+        dependency_not_claimed=unclaimed,
+        dependent_care_expenses=Decimal(3000),
+        dependent_care_qualifying_persons=1,
+    )
+    assert values(inputs)["credits.care.final"] == 0
+    (notice,) = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
+    for part in (
+        "the app gives none to a filer who can be claimed",
+        "child under 13",
+        "disabled qualifying person can still count",
+        "Form 2441 instructions, Qualifying Person(s), item 3",
+        "by hand",
+        "can be too low",
+    ):
+        assert part in notice, part
+
+
+@pytest.mark.parametrize("path", [PAGES / "calculate.html", Path("ROADMAP.md")])
+def test_listed_care_limit_says_no_credit_is_given(path: Path) -> None:
+    (line,) = [
+        x
+        for x in path.read_text().splitlines()
+        if "Dependent care credit" in x and ("can be claimed" in x or "can claim you" in x)
+    ]
+    for part in ("child under 13", "disabled qualifying person", "item 3", "by hand", "too low"):
+        assert part in line, part
+    assert "none is given" in line or "the app gives none" in line

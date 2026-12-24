@@ -653,7 +653,7 @@ Known gaps that give a result without refusing:
 
 - 2021: the election to use 2019 earned income for the EIC.
 - 2021: a specified student must be at least age 24 for the childless EIC; the age 18 rule for a former foster or homeless youth is not computed.
-- Dependent care credit for a filer who can be claimed: a child under 13 then does not count, but the app does not know which qualifying persons are such children.
+- Dependent care credit for a filer who can be claimed: none is given. That is right for a child under 13; a disabled qualifying person can still count (Form 2441 instructions, Qualifying Person(s), item 3), so figure Form 2441 by hand in that case: the result can be too low.
 - Schedule SE: Box 1 stands in when W-2 Box 3 is blank. Lines 8b and 8c (Forms 4137 and 8919), railroad retirement pay, church employee income and the optional methods are not computed.
 - The refundable American opportunity credit applies the under-24 test (Form 8863 line 7) only to a filer who can be claimed but is not, and then to every such filer under 24 not filing jointly. Others under 24 are not tested.
 - Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero.

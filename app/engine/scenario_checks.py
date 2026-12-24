@@ -95,11 +95,34 @@ def _check_contradictions(inputs: TaxReturnInput, year: int) -> None:
             if year > 2021
             else ""
         )
+        ticked = "You ticked 'Someone can claim me as a dependent'"
+        household = ""
+        if (
+            inputs.filing_status == FilingStatus.HOH
+            and inputs.other_dependents > 0
+            and inputs.qualifying_children + inputs.eic_only_children == 0
+        ):
+            # Pub. 501, Table 4.
+            household = (
+                " If the box stays ticked, a parent or other relative who is not your "
+                "qualifying child does not make you head of household (Pub. 501, Table 4): "
+                "without a qualifying child, choose another filing status."
+            )
+        if inputs.filing_status == FilingStatus.MFJ:
+            # IRC 152(b)(2). Claiming the earned income credit is a reason beyond a
+            # refund, so no EIC children advice here.
+            raise UnsupportedScenarioError(
+                f"{ticked} on a joint return. If you file jointly for any reason other than "
+                "only getting back withheld or estimated tax, nobody can claim either of "
+                "you, so clear the box and keep the dependents (Pub. 501, Joint Return "
+                "Test). Only if getting that tax back is your sole reason and the box is "
+                "right, you cannot claim dependents (neither of you can): enter 0 for "
+                f"Qualifying Children and Other Dependents.{exception}"
+            )
         raise UnsupportedScenarioError(
-            "You ticked 'Someone can claim me as a dependent', so you cannot claim dependents "
-            "(on a joint return, neither of you can): enter 0 for Qualifying Children and "
-            "Other Dependents. A child who counts for the earned income credit goes in the "
-            f"EIC children field.{exception}"
+            f"{ticked}, so you cannot claim dependents (on a joint return, neither of you "
+            "can): enter 0 for Qualifying Children and Other Dependents. A child who counts "
+            f"for the earned income credit goes in the EIC children field.{exception}{household}"
         )
     if inputs.dependent_care_expenses > 0 and inputs.dependent_care_qualifying_persons == 0:
         raise UnsupportedScenarioError(
@@ -332,9 +355,11 @@ def result_notices(inputs: TaxReturnInput) -> list[str]:
         )
     if inputs.dependent_care_expenses > 0 and inputs.can_be_claimed_as_dependent:
         notices.append(
-            "Dependent care credit: a child under 13 counts only if you can claim the child "
-            "as a dependent, and you cannot claim anyone while someone can claim you (Form "
-            "2441 instructions). Check that every qualifying person entered still counts."
+            "Dependent care credit: the app gives none to a filer who can be claimed as a "
+            "dependent. That is right for a child under 13, who counts only if you can claim "
+            "the child. A disabled qualifying person can still count (Form 2441 instructions, "
+            "Qualifying Person(s), item 3): if you paid for the care of one, figure Form 2441 "
+            "by hand, because the app's result can be too low."
         )
     if inputs.dependent_care_expenses > 0 and inputs.total_self_employment_income() > 0:
         notices.append(
