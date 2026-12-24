@@ -1877,9 +1877,8 @@ rules:
     description: "MAGI phaseout ratio (Form 8863 lines 2-6; AGI used as MAGI — foreign exclusions unmodeled)"
     form_line: "Form 8863 Line 6"
     type: "formula"
-    expression: "(min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried) * tin"
+    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried"
     inputs:
-      tin: { ref: "input.flag.all_tin" }
       unmarried: { ref: "input.flag.unmarried_ok" }
       upper: { ref: "fed.2024.credits.edu.phaseout_upper" }
       lower: { ref: "fed.2024.credits.edu.phaseout_lower" }
@@ -1903,13 +1902,14 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2024.credits.edu.aotc"
-    description: "American Opportunity Credit after MAGI phaseout"
+    description: "American Opportunity Credit after MAGI phaseout; none unless the filers have an SSN or ITIN (Form 8863 instructions, Table 1)"
     form_line: "Form 8863 Line 7"
     type: "formula"
-    expression: "tentative * ratio"
+    expression: "tentative * ratio * tin"
     inputs:
       tentative: { ref: "fed.2024.credits.edu.aotc_tentative" }
       ratio: { ref: "fed.2024.credits.edu.ratio" }
+      tin: { ref: "input.flag.all_tin" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

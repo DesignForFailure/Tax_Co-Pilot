@@ -6,15 +6,17 @@ each test. All household data is synthetic.
 """
 
 from decimal import Decimal
+from html import unescape
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from starlette.datastructures import FormData
 
 from app.engine.calculator import CalculationEngine
-from app.engine.scenario_checks import UnsupportedScenarioError
+from app.engine.scenario_checks import UnsupportedScenarioError, result_notices
 from app.models.domain import (
     AdjustmentsData,
     EducationExpenseData,
@@ -24,7 +26,9 @@ from app.models.domain import (
     W2Data,
 )
 from app.route_helpers.form_parsing import parse_tax_input_from_form
+from app.services.database import init_db
 from app.services.form_mapper import map_return_run
+from main import app
 from tests.test_historical_federal import PACKS, YEARS, make, values
 
 PAGES = Path("app/templates/pages")
@@ -411,3 +415,209 @@ def test_ira_compensation_is_reduced_by_deductible_se_tax(year: int) -> None:
     )
     # 6,000 x 92.35% x 15.3% = 848, half deductible = 424.
     assert got["adjustments.ira"] == 5576
+
+
+# Form 8863 instructions, Table 1, "TIN needed by filing due date": the American
+# opportunity credit needs the filers' and the student's number; the lifetime
+# learning credit needs only the student's (IRC 25A(g)(1) as it reads for
+# 2021-2025).
+def _spouse_without_tin(year: int, **fields: Any) -> Any:
+    return make(
+        year,
+        "mfj",
+        primary=_pay(60000),
+        spouse={"tin_type": TinType.NONE},
+        **fields,
+    )
+
+
+def test_lifetime_learning_refund_with_a_spouse_without_a_tin() -> None:
+    primary = {"w2s": [W2Data(wages=Decimal(60000), federal_withheld=Decimal(4000))]}
+    inputs = make(
+        2024,
+        "mfj",
+        primary=primary,
+        spouse={"tin_type": TinType.NONE},
+        llc_expenses=Decimal(5000),
+    )
+    run = CalculationEngine(PACKS[2024], inputs).run()
+    assert run.output.education_credits == 1000
+    assert run.output.refund_or_owed == 1765
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_lifetime_learning_credit_survives_a_spouse_without_a_tin(year: int) -> None:
+    got = values(_spouse_without_tin(year, llc_expenses=Decimal(5000)))
+    assert got["credits.edu.llc"] == 1000
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_only_the_american_opportunity_credit_needs_the_filers_tin(year: int) -> None:
+    got = values(
+        _spouse_without_tin(
+            year,
+            llc_expenses=Decimal(5000),
+            education_students=[EducationExpenseData(qualified_expenses=Decimal(4000))],
+        )
+    )
+    assert got["credits.edu.aotc"] == 0
+    assert got["credits.edu.aotc_refundable"] == 0
+    assert got["credits.edu.aotc_nonrefundable"] == 0
+    assert got["credits.edu.llc"] == 1000
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_no_american_opportunity_credit_without_a_tin(year: int) -> None:
+    inputs = make(
+        year,
+        "single",
+        primary=_pay(60000, tin_type=TinType.NONE),
+        education_students=[EducationExpenseData(qualified_expenses=Decimal(4000))],
+    )
+    got = values(inputs)
+    assert got["credits.edu.aotc"] == 0
+    assert got["credits.edu.aotc_refundable"] == 0
+    assert got["credits.edu.aotc_nonrefundable"] == 0
+
+
+def _llc_notices(inputs: Any) -> list[str]:
+    return [n for n in result_notices(inputs) if n.startswith("Lifetime learning credit")]
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_lifetime_learning_notice_when_someone_has_no_tin(year: int) -> None:
+    (notice,) = _llc_notices(_spouse_without_tin(year, llc_expenses=Decimal(5000)))
+    assert "only if the student has an SSN or ITIN" in notice
+    assert "does not ask who the student is" in notice
+    # Form 8863 (2021) names no due date for the lifetime learning student.
+    assert ("by the due date of the return" in notice) is (year > 2021)
+
+
+@pytest.mark.parametrize("tin", [TinType.SSN, TinType.ITIN])
+def test_no_lifetime_learning_notice_when_everyone_has_a_number(tin: TinType) -> None:
+    inputs = make(2024, "mfj", 60000, spouse={"tin_type": tin}, llc_expenses=Decimal(5000))
+    assert not _llc_notices(inputs)
+
+
+def test_no_lifetime_learning_notice_without_lifetime_learning_expenses() -> None:
+    students = [EducationExpenseData(qualified_expenses=Decimal(4000))]
+    assert not _llc_notices(_spouse_without_tin(2024, education_students=students))
+
+
+# Form 2441 instructions, earned income: Schedule SE line 3 less the deductible
+# part of self-employment tax. Listed as a limit, so the result must say so.
+def _care(nec: int, expenses: int) -> Any:
+    primary = _pay(40000, form_1099_necs=[])
+    if nec:
+        primary["form_1099_necs"] = [Form1099NECData(nonemployee_compensation=Decimal(nec))]
+    return make(
+        2024,
+        "single",
+        primary=primary,
+        dependent_care_expenses=Decimal(expenses),
+        dependent_care_qualifying_persons=1 if expenses else 0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("nec", "expenses", "shown"), [(2500, 3000, True), (0, 3000, False), (2500, 0, False)]
+)
+def test_dependent_care_self_employment_notice(nec: int, expenses: int, shown: bool) -> None:
+    notices = result_notices(_care(nec, expenses))
+    assert any(n.startswith("Dependent care credit") for n in notices) is shown
+
+
+_WEB = {
+    "csrf_token": "token",
+    "tax_year": "2024",
+    "filing_status": "mfj",
+    "community_allocated": "1",
+    "p_first": "Pat",
+    "p_last": "Sample",
+    "p_w2_0_wages": "60000",
+    "s_first": "Lee",
+    "s_last": "Sample",
+}
+
+
+def _post(path: str, **fields: str) -> str:
+    init_db()
+    client = TestClient(app, base_url="http://localhost")
+    client.cookies.set("csrf", "token")
+    response = client.post(path, data={**_WEB, **fields})
+    assert response.status_code == 200, response.text
+    return unescape(response.text)
+
+
+@pytest.mark.parametrize("path", ["/calculate", "/whatif"])
+def test_lifetime_learning_notice_is_shown_with_the_result(path: str) -> None:
+    text = "only if the student has an SSN or ITIN"
+    assert text in _post(path, s_tin="none", llc_expenses="5000")
+    assert text not in _post(path, llc_expenses="5000")
+
+
+@pytest.mark.parametrize("path", ["/calculate", "/whatif"])
+def test_dependent_care_notice_is_shown_with_the_result(path: str) -> None:
+    # A spouse with no income caps the credit at zero; the notice is still due.
+    care = {"care_persons": "1", "care_expenses": "3000"}
+    text = "self-employment income is not reduced here"
+    assert text in _post(path, p_1099nec_0_compensation="2500", **care)
+    assert text not in _post(path, **care)
+
+
+# Pub. 596, Rules 10 and 13 (all five years).
+@pytest.mark.parametrize("page", ["calculate", "whatif"])
+def test_qualifying_child_question_gives_the_tests(page: str) -> None:
+    text = (PAGES / f"{page}.html").read_text()
+    block = text.split('name="qc_of_another"')[0].rsplit("<div>", 1)[1]
+    block += text.split('name="qc_of_another"')[1].split("</div>")[0]
+    for part in (
+        "grandparent",
+        "stepparent",
+        "foster parent",
+        "half or step brother or sister",
+        "aunt or uncle",
+        "under 19",
+        "under 24 and a full-time student",
+        "younger than that person",
+        "permanently and totally disabled",
+        "more than half the year",
+        "temporary absence",
+        "whether or not they claim you",
+        "not required to file",
+        "withheld or estimated tax",
+        "joint return",
+    ):
+        assert part in block, part
+
+
+# Pub. 596 Rule 12: on a joint return that claims the credit neither spouse can
+# be claimed as a dependent.
+def test_claimable_box_explains_the_joint_return_case() -> None:
+    text = (PAGES / "calculate.html").read_text()
+    block = text.split('name="claimed_dependent"')[1].split("</div>")[0]
+    assert "neither spouse can be claimed as a dependent" in block
+
+
+@pytest.mark.parametrize("page", ["calculate", "whatif"])
+def test_student_question_covers_less_than_half_time(page: str) -> None:
+    text = (PAGES / f"{page}.html").read_text()
+    assert text.count('<option value="no">No, or less than half-time</option>') == 2
+
+
+# IRC 21(e)(4): a spouse gone for the last 6 months is enough for the care credit.
+@pytest.mark.parametrize("year", YEARS)
+def test_care_credit_after_the_spouse_is_gone_six_months(year: int) -> None:
+    care: dict[str, Any] = {
+        "dependent_care_expenses": Decimal(3000),
+        "dependent_care_qualifying_persons": 1,
+    }
+    assert values(_hoh(year, lived_apart_last_6_months=True, **care))["credits.care.final"] > 0
+    assert values(_hoh(year, **care))["credits.care.final"] == 0
+
+
+# Pub. 590-A: contributions to the filer's own self-employed plan also reduce
+# compensation; there is no field for them. Form 8863: the student needs a number.
+@pytest.mark.parametrize("item", ["SEP", "who the student is"])
+def test_new_limits_are_listed(item: str) -> None:
+    test_remaining_limits_are_listed(item)

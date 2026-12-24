@@ -290,6 +290,30 @@ def _check_blank_ages(
             )
 
 
+def result_notices(inputs: TaxReturnInput) -> list[str]:
+    """What the filer must check by hand on a return that was computed."""
+    notices: list[str] = []
+    if inputs.llc_expenses > 0 and any(tp.tin_type == TinType.NONE for tp in inputs.taxpayers):
+        # Form 8863 (2021) sets no due date for a lifetime learning student's number.
+        when = (
+            " by the due date of the return (including extensions)"
+            if inputs.tax_year > 2021
+            else ""
+        )
+        notices.append(
+            "Lifetime learning credit: it is allowed only if the student has an SSN or "
+            f"ITIN{when}. Someone on this return is marked 'None yet' and the app does "
+            "not ask who the student is, so check this yourself."
+        )
+    if inputs.dependent_care_expenses > 0 and inputs.total_self_employment_income() > 0:
+        notices.append(
+            "Dependent care credit: self-employment income is not reduced here by the "
+            "deductible part of self-employment tax (Form 2441), so the credit can be too "
+            "high when that income is below the expense limit. Check it by hand."
+        )
+    return notices
+
+
 def _covered(flag: bool | None, active_duty: bool) -> bool:
     return active_duty if flag is None else flag
 
@@ -349,8 +373,9 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     ]
     all_ssn = all(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
     any_ssn = not inputs.taxpayers or any(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
-    # Schedule 8812 and Form 8863: the filer, and a spouse on a joint return,
-    # need a taxpayer identification number.
+    # Schedule 8812, and Form 8863 for the American opportunity credit only: the
+    # filer, and a spouse on a joint return, need a taxpayer identification
+    # number. The lifetime learning credit asks only the student's.
     all_tin = all(tp.tin_type != TinType.NONE for tp in inputs.taxpayers)
 
     # 2021 recovery rebate (IRC 6428B): $1,400 per person with an SSN, plus

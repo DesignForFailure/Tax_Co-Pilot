@@ -48,10 +48,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The saver's credit was given under age 18 and to full-time students.
 - The 2021 childless earned income credit was given to students under 24.
 - A married head of household whose nonresident spouse was gone only for the last 6 months was refused the earned income, dependent care and other credits.
-- The child tax credit and education credits were given to a filer with no SSN or ITIN.
+- The child tax credit and the American opportunity credit were given to a filer with no SSN or ITIN.
 - The web form could not record active duty military status, and an age of 65 or more was ignored unless the 65 box was ticked.
 - Answers that contradict each other (for example care expenses with no qualifying person) were dropped silently; they are now refused.
 - IRA compensation from self-employment is reduced by the deductible part of self-employment tax.
+- The lifetime learning credit needs only the student's SSN or ITIN, not the filer's; the form does not ask who that student is, so a result notice says so.
+- The qualifying child question for the earned income credit gives the relationship, age and residency tests and the exception for a person who is not required to file, on the calculate and what-if pages.
+- A result notice warns that the dependent care credit can be too high with self-employment income. The joint return rule is stated beside the claimed-dependent box, and the student question's "No" covers less than half-time.
 - The standard deduction was mapped to Form 1040 line 13 (the qualified business income deduction); the form view now uses the line numbers printed for 2021 and 2025.
 - A filer who can be claimed as a dependent but is not claimed had no education credit, saver's credit or student loan interest deduction.
 - A claimable filer with a child lost the earned income credit even when not another taxpayer's qualifying child; the form now asks.

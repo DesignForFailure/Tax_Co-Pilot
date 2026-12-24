@@ -90,7 +90,7 @@
 
     <div class="card">
         <label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state: the amounts entered for each spouse are already what belongs on a separate return</label>
-        <div><label>Could you be a qualifying child of another person (for example a parent you lived with), whether or not anyone claims you? Needed for the earned income credit; on a joint return it does not apply</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
+        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
     </div>
 
     <div class="card section-anchor" id="whatif-primary">
@@ -108,7 +108,7 @@
         </div>
         <div class="form-row">
             <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
-            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
 
         <div class="section-header">
@@ -188,7 +188,7 @@
         </div>
         <div class="form-row">
             <div><label><input type="checkbox" name="s_active" value="1"> Active duty military</label></div>
-            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
 
         <div class="section-header">
@@ -329,6 +329,11 @@
             <p class="text-dim text-sm">Review the headline outputs first, then inspect the per-field diff table.</p>
         </div>
     </div>
+    {% for notice in notices %}
+    <div class="notice">
+        <p>{{ notice }}</p>
+    </div>
+    {% endfor %}
     <div class="summary-grid">
         <div class="summary-item">
             <div class="label">{{ comparison.scenario_a.scenario_name|upper }} — Federal Tax</div>
