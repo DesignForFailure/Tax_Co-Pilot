@@ -526,3 +526,66 @@ def test_spouse_ira_contribution_on_a_joint_return() -> None:
     adjustments = AdjustmentsData(spouse_ira_contributions=Decimal(6000))
     got = values(make(2024, "mfj", 60000, adjustments=adjustments))
     assert got["adjustments.ira"] == 6000
+
+
+# IRC 32(c)(1) and Pub. 596 Rules 10 and 12: with a qualifying child only a
+# qualifying child of another taxpayer is barred; without one, any dependent is.
+def _claimable_parent(year: int, answer: bool | None, **fields: Any) -> Any:
+    return make(
+        year,
+        "single",
+        4000,
+        primary={"age_at_year_end": 30},
+        can_be_claimed_as_dependent=True,
+        qualifying_child_of_another=answer,
+        **fields,
+    )
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_claimable_qualifying_relative_with_a_child_gets_the_eic(year: int) -> None:
+    fields = {"eic_only_children": 1}
+    got = values(_claimable_parent(year, False, **fields))["credits.eic.final"]
+    independent = make(
+        year, "single", 4000, primary={"age_at_year_end": 30}, eic_only_children=1
+    )
+    assert got == values(independent)["credits.eic.final"] > 0
+    assert values(_claimable_parent(year, True, **fields))["credits.eic.final"] == 0
+
+
+def test_claimable_parent_is_asked_when_it_changes_the_eic() -> None:
+    with pytest.raises(UnsupportedScenarioError, match="qualifying child of"):
+        values(_claimable_parent(2025, None, eic_only_children=1))
+
+
+@pytest.mark.parametrize("answer", [None, False])
+def test_claimable_childless_filer_still_gets_no_eic(answer: bool | None) -> None:
+    assert values(_claimable_parent(2025, answer))["credits.eic.final"] == 0
+
+
+# IRC 221(c) and the Student Loan Interest worksheet: barred when claimed.
+@pytest.mark.parametrize("year", YEARS)
+def test_unclaimed_dependent_keeps_student_loan_interest(year: int) -> None:
+    adjustments = AdjustmentsData(student_loan_interest=Decimal(1000))
+    got = values(_student(year, unclaimed=True, adjustments=adjustments))
+    assert got["adjustments.student_loan"] == 1000
+    claimed = values(_student(year, unclaimed=False, adjustments=adjustments))
+    assert claimed["adjustments.student_loan"] == 0
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("", None), ("yes", True), ("no", False)])
+def test_qualifying_child_answer_is_read_from_the_form(
+    answer: str, expected: bool | None
+) -> None:
+    form = FormData(
+        {
+            "tax_year": "2024",
+            "filing_status": "single",
+            "p_first": "A",
+            "p_last": "B",
+            "qc_of_another": answer,
+        }
+    )
+    assert parse_tax_input_from_form(form, YEARS).qualifying_child_of_another is expected
+    page = Path("app/templates/pages/calculate.html").read_text()
+    assert 'name="qc_of_another"' in page

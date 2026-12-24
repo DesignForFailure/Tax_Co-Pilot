@@ -337,7 +337,8 @@
         <div><label><input type="checkbox" name="spouse_plan" value="1"> Married filing separately: my spouse has a workplace retirement plan</label></div>
         <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately, or head of household with a nonresident spouse: we lived apart all year</label></div>
         <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label></div>
-        <div><label><input type="checkbox" name="dependency_not_claimed" value="1"> ...but nobody actually claims me (changes the education and saver's credits only)</label></div>
+        <div><label><input type="checkbox" name="dependency_not_claimed" value="1"> ...but nobody actually claims me (education and saver's credits and student loan interest)</label></div>
+        <div><label>If someone can claim you and you have a child: are you that person's qualifying child? (earned income credit)</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No (only a qualifying relative, or not their qualifying child)</option><option value="yes">Yes</option></select></div>
         <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
         <div><label>EIC children not counted in Qualifying Children under Dependents (full-time students 19-23, or permanently disabled). If you can claim one as a dependent, also count them in Other Dependents</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
         <div class="form-row-3">

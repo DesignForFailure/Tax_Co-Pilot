@@ -156,6 +156,16 @@ def check_computed_scenario(
             "The earned income credit without a child depends on age: enter the age at "
             "year end for you and your spouse (IRC 32(c)(1)(A))"
         )
+    if (
+        credit > 0
+        and inputs.can_be_claimed_as_dependent
+        and inputs.qualifying_child_of_another is None
+        and inputs.qualifying_children + inputs.eic_only_children > 0
+    ):
+        raise UnsupportedScenarioError(
+            "The earned income credit depends on whether you are a qualifying child of "
+            "another taxpayer: answer that question (IRS Publication 596 Rule 10)"
+        )
     if year == 2021:
         advance = inputs.advance_child_tax_credit or Decimal("0")
         allowed = resolved.get(f"fed.{year}.credits.ctc.after_phaseout", Decimal("0"))
@@ -267,6 +277,12 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         "input.flag.spouse_itemizes": _flag(mfs and inputs.spouse_itemizes),
         "input.flag.dependent_filer": _flag(inputs.can_be_claimed_as_dependent),
         "input.flag.claimed_dependent": _flag(claimed),
+        # IRC 32(c)(1): without a child any dependent is barred; with one, only a
+        # qualifying child of another taxpayer.
+        "input.flag.eic_dependent_bar": _flag(
+            inputs.can_be_claimed_as_dependent
+            and (eic_children == 0 or inputs.qualifying_child_of_another is True)
+        ),
         "input.flag.aotc_refundable_ok": _flag(not (unclaimed and young)),
         "input.flag.lived_apart": _flag(mfs and inputs.lived_apart_all_year),
         "input.flag.us_home": _flag(inputs.us_main_home_over_half_year),

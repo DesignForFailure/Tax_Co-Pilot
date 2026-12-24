@@ -246,6 +246,9 @@ class TaxReturnInput(BaseModel):
     # Claimable, but nobody claims them: education and saver's credits stay open
     # (IRC 25A(g)(3), 25B(c)(2)(A)).
     dependency_not_claimed: bool = False
+    # For a claimable filer with a child: are they a qualifying child of another
+    # taxpayer (Pub. 596 Rule 10)? None = not answered.
+    qualifying_child_of_another: bool | None = None
     # 2021 (American Rescue Plan). qualifying_children for 2021 includes
     # 17-year-olds. None = not stated, which the 2021 calculation refuses.
     # Children who count for the EIC but not the child tax credit (students

@@ -596,7 +596,7 @@ rules:
       cap: { literal: "2500" }
       ratio: { ref: "fed.2025.adjustments.sli_ratio" }
       eligible: { ref: "fed.2025.adjustments.sli_eligible" }
-      dep: { ref: "input.flag.dependent_filer" }
+      dep: { ref: "input.flag.claimed_dependent" }
       one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -2126,7 +2126,7 @@ rules:
       investment: { ref: "fed.2025.credits.eic.investment_test" }
       ssn: { ref: "input.flag.all_ssn" }
       status: { ref: "fed.2025.credits.eic.status_eligible" }
-      dep: { ref: "input.flag.dependent_filer" }
+      dep: { ref: "input.flag.eic_dependent_bar" }
       kids: { ref: "fed.2025.credits.eic.num_children" }
       age: { ref: "input.flag.childless_age_25_64" }
       home: { ref: "input.flag.us_home" }

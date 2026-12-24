@@ -791,6 +791,9 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         lived_apart_all_year=str(fd.get("lived_apart", "")) == "1",
         can_be_claimed_as_dependent=str(fd.get("claimed_dependent", "")) == "1",
         dependency_not_claimed=str(fd.get("dependency_not_claimed", "")) == "1",
+        qualifying_child_of_another={"yes": True, "no": False}.get(
+            str(fd.get("qc_of_another", "") or "")
+        ),
         eic_only_children=_form_count(fd, "eic_only_children", "EIC-only children"),
         qualifying_children_under_6=_form_count(
             fd, "children_under_6", "Children under 6"
