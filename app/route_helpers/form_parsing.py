@@ -463,6 +463,8 @@ def parse_w2s(fd: FormData, prefix: str) -> list[W2Data]:
         state_withheld = form_money(fd, f"{base}_state_withheld")
         medicare_wages = form_money(fd, f"{base}_medicare_wages")
         medicare_withheld = form_money(fd, f"{base}_medicare_withheld")
+        ss_wages = _optional_money(fd, f"{base}_ss_wages")
+        ss_tips = _optional_money(fd, f"{base}_ss_tips")
         if (
             wages == 0
             and withheld == 0
@@ -470,6 +472,8 @@ def parse_w2s(fd: FormData, prefix: str) -> list[W2Data]:
             and state_withheld == 0
             and medicare_wages == 0
             and medicare_withheld == 0
+            and not ss_wages
+            and not ss_tips
             and not employer
             and not state
         ):
@@ -481,6 +485,8 @@ def parse_w2s(fd: FormData, prefix: str) -> list[W2Data]:
                 federal_withheld=withheld,
                 medicare_wages=medicare_wages,
                 medicare_tax=medicare_withheld,
+                social_security_wages=ss_wages,
+                tips=ss_tips,
                 state=state,
                 state_wages=state_wages,
                 state_withheld=state_withheld,

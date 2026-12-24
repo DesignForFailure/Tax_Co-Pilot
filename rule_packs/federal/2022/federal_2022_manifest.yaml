@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-version: "1.0.0"
+version: "1.1.0"
 tax_year: 2022
 jurisdiction: "federal"
 # Source reference for each parameter group in the rules file.

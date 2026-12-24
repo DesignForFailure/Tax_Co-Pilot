@@ -87,8 +87,8 @@ def test_100k_nec_no_w2() -> None:
     """$100k NEC → SE tax $14,130 (92.35% × 15.3%), deduction $7,065."""
     e, run = _run(FED_2024, nec="100000")
     assert e.resolved["fed.2024.se.net_earnings"] == Decimal("92350.00")
-    assert e.resolved["fed.2024.se.ss_tax"] == Decimal("11451.40")
-    assert e.resolved["fed.2024.se.medicare_tax"] == Decimal("2678.15")
+    assert e.resolved["fed.2024.se.primary_ss_tax"] == Decimal("11451.40")
+    assert e.resolved["fed.2024.se.primary_medicare_tax"] == Decimal("2678.15")
     assert e.resolved["fed.2024.se.total"] == Decimal("14130")
     assert e.resolved["fed.2024.se.deduction"] == Decimal("7065")
     assert run.output.self_employment_tax == Decimal("14130")
@@ -105,9 +105,9 @@ def test_ss_wage_base_reduced_by_w2_wages() -> None:
     """$200k W-2 + $50k NEC: the wage base is exhausted by W-2 wages, so
     only the uncapped 2.9% Medicare portion applies."""
     e, _ = _run(FED_2024, wages="200000", nec="50000")
-    assert e.resolved["fed.2024.se.ss_taxable"] == Decimal("0.00")
-    assert e.resolved["fed.2024.se.ss_tax"] == Decimal("0.00")
-    assert e.resolved["fed.2024.se.medicare_tax"] == Decimal("1339.08")
+    assert e.resolved["fed.2024.se.primary_ss_taxable"] == Decimal("0.00")
+    assert e.resolved["fed.2024.se.primary_ss_tax"] == Decimal("0.00")
+    assert e.resolved["fed.2024.se.primary_medicare_tax"] == Decimal("1339.08")
     assert e.resolved["fed.2024.se.total"] == Decimal("1339")
     assert e.resolved["fed.2024.se.deduction"] == Decimal("670")
 
@@ -116,9 +116,9 @@ def test_ss_wage_base_partially_used_by_w2_wages() -> None:
     """$150k W-2 + $50k NEC: only 168,600 − 150,000 = 18,600 of the SE
     earnings take the 12.4% Social Security rate."""
     e, _ = _run(FED_2024, wages="150000", nec="50000")
-    assert e.resolved["fed.2024.se.ss_taxable"] == Decimal("18600.00")
-    assert e.resolved["fed.2024.se.ss_tax"] == Decimal("2306.40")
-    assert e.resolved["fed.2024.se.medicare_tax"] == Decimal("1339.08")
+    assert e.resolved["fed.2024.se.primary_ss_taxable"] == Decimal("18600.00")
+    assert e.resolved["fed.2024.se.primary_ss_tax"] == Decimal("2306.40")
+    assert e.resolved["fed.2024.se.primary_medicare_tax"] == Decimal("1339.08")
     assert e.resolved["fed.2024.se.total"] == Decimal("3645")
 
 
@@ -141,8 +141,8 @@ def test_calculated_deduction_wins_over_manual_when_nec_exists() -> None:
 def test_400_dollar_floor_no_se_tax_below() -> None:
     """$400 NEC → net earnings $369.40 < $400 → no SE tax at all."""
     e, run = _run(FED_2024, nec="400")
-    assert e.resolved["fed.2024.se.net_earnings_raw"] == Decimal("369.40")
-    assert e.resolved["fed.2024.se.applies"] == Decimal("0.00")
+    assert e.resolved["fed.2024.se.primary_net_earnings_raw"] == Decimal("369.40")
+    assert e.resolved["fed.2024.se.primary_applies"] == Decimal("0.00")
     assert e.resolved["fed.2024.se.total"] == Decimal("0")
     assert run.output.self_employment_tax == Decimal("0")
 
@@ -150,7 +150,7 @@ def test_400_dollar_floor_no_se_tax_below() -> None:
 def test_400_dollar_floor_se_tax_at_or_above() -> None:
     """$500 NEC → net earnings $461.75 ≥ $400 → SE tax applies."""
     e, _ = _run(FED_2024, nec="500")
-    assert e.resolved["fed.2024.se.applies"] == Decimal("1.00")
+    assert e.resolved["fed.2024.se.primary_applies"] == Decimal("1.00")
     # 461.75 × 12.4% = 57.26; × 2.9% = 13.39; total 70.65 → 71.
     assert e.resolved["fed.2024.se.total"] == Decimal("71")
     assert e.resolved["fed.2024.se.deduction"] == Decimal("36")
@@ -195,8 +195,8 @@ def test_wage_base_by_year(pack: RulePack, yr: int, wage_base: str) -> None:
     """Each year's pack caps the SS portion at that year's wage base."""
     e, _ = _run(pack, nec="300000")
     # 300,000 × 92.35% = 277,050 net earnings, above every year's base.
-    assert e.resolved[f"fed.{yr}.se.ss_taxable"] == Decimal(wage_base)
-    assert e.resolved[f"fed.{yr}.se.ss_tax"] == Decimal(wage_base) * Decimal("0.124")
+    assert e.resolved[f"fed.{yr}.se.primary_ss_taxable"] == Decimal(wage_base)
+    assert e.resolved[f"fed.{yr}.se.primary_ss_tax"] == Decimal(wage_base) * Decimal("0.124")
 
 def test_calculate_route_parses_1099_nec() -> None:
     """The web form's 1099-NEC rows reach the engine and charge SE tax."""

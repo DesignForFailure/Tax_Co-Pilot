@@ -20,6 +20,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **Federal 2023-2025 results change** (packs are now version 2.0.0). Tax on taxable income under $100,000 and the earned income credit now come from the IRS tables, so amounts differ by a few dollars. Saved runs keep their stored results and still verify.
 - Situations that are not modeled are now refused with an explanation: dual-status and nonresident returns, a nonresident alien spouse without the IRC 6013(g)/(h) election, married filing separately with a community property domicile unless the amounts are already split, IRA contributions with both a workplace plan and Social Security benefits, and 2021 returns without the advance payment amounts.
 
+### Fixed (federal 2021-2025)
+- **Self-employment tax is figured for each person** (packs 1.1.0 for 2021-2022, 2.1.0 for 2023-2025). The Social Security wage base was reduced by the household's W-2 Box 1 wages and the $400 floor was tested on the household's total. Each spouse now has a Schedule SE with their own W-2 boxes 3 and 7, which the calculate and what-if pages and the CSV import now accept. The error could be thousands of dollars either way.
+- A filer who can be claimed as a dependent could still enter dependents and get child credits. That is now refused, with where to enter a child who counts for the earned income credit.
+- The refusal and the hint beside the claimed-dependent box now tell joint filers to clear the box unless they file only to get back withheld or estimated tax, and keep their dependents. The dependent care texts now say the app gives a filer who can be claimed no care credit, and to figure Form 2441 by hand for a disabled qualifying person or for the child of parents who are divorced, legally separated or lived apart; such a filer no longer also gets the notice that the credit can be too high. A claimable head of household with only other relatives is told to choose another status.
+
 ### Fixed (federal 2023-2025)
 - Student loan interest had no income phaseout and was allowed when married filing separately.
 - IRA deductions ignored the workplace-plan phaseout, the age 50 amount and the compensation limit.

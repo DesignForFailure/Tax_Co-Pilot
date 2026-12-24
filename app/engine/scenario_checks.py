@@ -86,6 +86,44 @@ def _check_contradictions(inputs: TaxReturnInput, year: int) -> None:
             "You marked that nobody claims you: also tick 'Someone can claim me as a "
             "dependent', or clear that box"
         )
+    if inputs.can_be_claimed_as_dependent and inputs.total_dependents() > 0:
+        # Pub. 501, Dependent Taxpayer Test (IRC 152(b)(1)); the exception is in
+        # the instructions from 2022.
+        exception = (
+            " If that person is not required to file and either does not file or files only "
+            "to get back withheld or estimated tax, clear the box instead."
+            if year > 2021
+            else ""
+        )
+        ticked = "You ticked 'Someone can claim me as a dependent'"
+        household = ""
+        if (
+            inputs.filing_status == FilingStatus.HOH
+            and inputs.other_dependents > 0
+            and inputs.qualifying_children + inputs.eic_only_children == 0
+        ):
+            # Pub. 501, Table 4.
+            household = (
+                " If the box stays ticked, a parent or other relative who is not your "
+                "qualifying child does not make you head of household (Pub. 501, Table 4): "
+                "without a qualifying child, choose another filing status."
+            )
+        if inputs.filing_status == FilingStatus.MFJ:
+            # IRC 152(b)(2). Claiming the earned income credit is a reason beyond a
+            # refund, so no EIC children advice here.
+            raise UnsupportedScenarioError(
+                f"{ticked} on a joint return. If you file jointly for any reason other than "
+                "only getting back withheld or estimated tax, nobody can claim either of "
+                "you, so clear the box and keep the dependents (Pub. 501, Joint Return "
+                "Test). Only if getting that tax back is your sole reason and the box is "
+                "right, you cannot claim dependents (neither of you can): enter 0 for "
+                f"Qualifying Children and Other Dependents.{exception}"
+            )
+        raise UnsupportedScenarioError(
+            f"{ticked}, so you cannot claim dependents (on a joint return, neither of you "
+            "can): enter 0 for Qualifying Children and Other Dependents. A child who counts "
+            f"for the earned income credit goes in the EIC children field.{exception}{household}"
+        )
     if inputs.dependent_care_expenses > 0 and inputs.dependent_care_qualifying_persons == 0:
         raise UnsupportedScenarioError(
             "Dependent care expenses were entered: enter the number of Qualifying Persons "
@@ -305,7 +343,33 @@ def result_notices(inputs: TaxReturnInput) -> list[str]:
             f"ITIN{when}. Someone on this return is marked 'None yet' and the app does "
             "not ask who the student is, so check this yourself."
         )
-    if inputs.dependent_care_expenses > 0 and inputs.total_self_employment_income() > 0:
+    if any(
+        tp.form_1099_necs and any(w.social_security_wages is None for w in tp.w2s)
+        for tp in inputs.taxpayers
+    ):
+        notices.append(
+            "Self-employment tax: Box 3 was left blank on a W-2 of someone with "
+            "self-employment income, so Box 1 was used as their Social Security wages. The "
+            "tax can be wrong when wages and self-employment income together are near or over "
+            "the yearly Social Security limit. Enter boxes 3 and 7."
+        )
+    if inputs.dependent_care_expenses > 0 and inputs.can_be_claimed_as_dependent:
+        notices.append(
+            "Dependent care credit: the app gives none to a filer who can be claimed as a "
+            "dependent. A child under 13 normally counts only if you can claim the child. But "
+            "if the child's parents are divorced, legally separated or lived apart for the last"
+            " 6 months of the year, the child can still count for the parent the child lived "
+            "with for more nights. A disabled qualifying person can still count too (Form 2441 "
+            "instructions, Qualifying Person(s), item 3 and the special rule for children of "
+            "divorced or separated parents or parents who live apart). If you paid for the care"
+            " of one of these, figure Form 2441 by hand, because the app's result can be too "
+            "low."
+        )
+    if (
+        inputs.dependent_care_expenses > 0
+        and inputs.total_self_employment_income() > 0
+        and not inputs.can_be_claimed_as_dependent
+    ):
         notices.append(
             "Dependent care credit: self-employment income is not reduced here by the "
             "deductible part of self-employment tax (Form 2441), so the credit can be too "

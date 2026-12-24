@@ -139,9 +139,11 @@ def test_joint_return_keeps_the_refundable_education_credit(year: int) -> None:
 
 # 3. The claimable filer's own EIC child goes in the EIC-children field.
 def test_gap_c_advice_keeps_the_eic_child() -> None:
-    notice = (PAGES / "calculate.html").read_text().split("Not Calculated")[1]
-    line = next(x for x in notice.splitlines() if "cannot claim dependents" in x)
-    assert "EIC-children field" in line
+    page = (PAGES / "calculate.html").read_text()
+    line = next(x for x in page.splitlines() if "cannot claim dependents" in x)
+    assert 'name="claimed_dependent"' in line
+    assert "EIC children field" in line
+    assert "If someone can claim you, count every EIC child here" in page
 
 
 # 4. IRC 25B(c): no saver's credit under age 18 or for a full-time student.
