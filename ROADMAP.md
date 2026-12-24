@@ -660,6 +660,7 @@ Known gaps that give a result without refusing:
 - 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
 - Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed.
 - Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.
+- Dependent care credit: self-employment earned income is not reduced by the deductible part of self-employment tax (Form 2441), so the credit can be too high when that income is below the expense limit.
 - A dependent's standard deduction does not reduce 1099-NEC income by the deductible SE tax.
 - The Social Security benefits worksheet omits military moving and reservist travel expenses.
 - IRA deduction for MFS with benefits and only the spouse covered: Pub. 590-A Appendix B is not applied.

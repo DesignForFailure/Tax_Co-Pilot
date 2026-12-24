@@ -701,12 +701,13 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2021.adjustments.ira_compensation"
-    description: "Compensation supporting an IRA contribution (includes nontaxable combat pay, IRC 219(f)(7))"
+    description: "Compensation supporting an IRA contribution: self-employment less deductible SE tax (Pub. 590-A; includes nontaxable combat pay, IRC 219(f)(7))"
     form_line: "Pub 590-A"
     type: "formula"
-    expression: "earned + combat"
+    expression: "earned - se_half + combat"
     inputs:
       earned: { ref: "input.earned_income.total" }
+      se_half: { ref: "fed.2021.se.deduction" }
       combat: { ref: "input.military.combat_pay" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2

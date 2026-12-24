@@ -51,6 +51,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The child tax credit and education credits were given to a filer with no SSN or ITIN.
 - The web form could not record active duty military status, and an age of 65 or more was ignored unless the 65 box was ticked.
 - Answers that contradict each other (for example care expenses with no qualifying person) were dropped silently; they are now refused.
+- IRA compensation from self-employment is reduced by the deductible part of self-employment tax.
 - The standard deduction was mapped to Form 1040 line 13 (the qualified business income deduction); the form view now uses the line numbers printed for 2021 and 2025.
 - A filer who can be claimed as a dependent but is not claimed had no education credit, saver's credit or student loan interest deduction.
 - A claimable filer with a child lost the earned income credit even when not another taxpayer's qualifying child; the form now asks.

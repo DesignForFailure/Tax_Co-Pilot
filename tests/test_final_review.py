@@ -18,6 +18,7 @@ from app.engine.scenario_checks import UnsupportedScenarioError
 from app.models.domain import (
     AdjustmentsData,
     EducationExpenseData,
+    Form1099NECData,
     StudentStatus,
     TinType,
     W2Data,
@@ -393,3 +394,20 @@ def test_remaining_limits_are_listed(item: str) -> None:
     notice = (PAGES / "calculate.html").read_text().split("Not Calculated")[1].split("</ul>")[0]
     assert item in notice
     assert item in Path("ROADMAP.md").read_text().split("### M41")[1].split("## Phase")[0]
+
+
+# Pub. 590-A, "What Is Compensation?": self-employment income counts only after
+# the deductible part of self-employment tax (IRC 219(f)(1), 401(c)(2)).
+@pytest.mark.parametrize("year", YEARS)
+def test_ira_compensation_is_reduced_by_deductible_se_tax(year: int) -> None:
+    got = values(
+        make(
+            year,
+            "single",
+            primary={"form_1099_necs": [Form1099NECData(nonemployee_compensation=Decimal(6000))]},
+            other_income=Decimal(40000),
+            adjustments=AdjustmentsData(ira_contributions=Decimal(6000)),
+        )
+    )
+    # 6,000 x 92.35% x 15.3% = 848, half deductible = 424.
+    assert got["adjustments.ira"] == 5576
