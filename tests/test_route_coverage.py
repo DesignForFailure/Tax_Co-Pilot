@@ -301,7 +301,7 @@ def test_security_headers_present() -> None:
     resp = c.get("/legal")
     assert resp.headers.get("X-Frame-Options") == "DENY"
     assert resp.headers.get("X-Content-Type-Options") == "nosniff"
-    assert resp.headers.get("Referrer-Policy") == "no-referrer"
+    assert resp.headers.get("Referrer-Policy") == "same-origin"
     assert "Permissions-Policy" in resp.headers
     assert "Content-Security-Policy" in resp.headers
     csp = resp.headers.get("Content-Security-Policy", "")

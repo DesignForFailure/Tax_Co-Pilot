@@ -69,6 +69,16 @@ def test_same_origin_post_passes_csrf() -> None:
     assert resp.status_code == 303  # reaches the handler (password required)
 
 
+def test_referrer_policy_lets_browsers_post_the_apps_own_forms() -> None:
+    """Under "no-referrer" browsers send "Origin: null" on a form POST.
+
+    The CSRF check rejects that, so every form failed in a real browser.
+    "same-origin" sends the real Origin to this app and no referrer elsewhere.
+    """
+    resp = _client().get("/legal")
+    assert resp.headers["Referrer-Policy"] == "same-origin"
+
+
 def test_mismatched_csrf_token_is_rejected() -> None:
     resp = _client().post(
         "/unlock", data={"csrf_token": "other", "password": "x"}, follow_redirects=False
