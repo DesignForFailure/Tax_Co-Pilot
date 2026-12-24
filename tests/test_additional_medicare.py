@@ -54,6 +54,7 @@ def _run(
     interest: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=year,
         filing_status=filing_status,
         taxpayers=[

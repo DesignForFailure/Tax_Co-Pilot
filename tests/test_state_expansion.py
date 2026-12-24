@@ -25,6 +25,7 @@ GA = RulePack.load(BASE / "rule_packs" / "state" / "GA" / "2024")
 def _simple_ga_input() -> TaxReturnInput:
     """Single W-2 taxpayer with GA state withholding."""
     return TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -72,6 +73,7 @@ def test_no_state_packs_returns_empty() -> None:
 def test_state_withholding_attributed_correctly() -> None:
     """Withholding from multiple states is attributed to the correct state."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -128,6 +130,7 @@ def test_no_income_tax_stub_returns_zero_tax(state_code: str) -> None:
     pack_dir = BASE / "rule_packs" / "state" / state_code / "2024"
     sp = RulePack.load(pack_dir)
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -158,6 +161,7 @@ def test_multi_state_w2s_produce_both_outputs() -> None:
     """W-2s from GA and TX produce outputs for both states."""
     TX = RulePack.load(BASE / "rule_packs" / "state" / "TX" / "2024")
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -209,6 +213,7 @@ def test_available_states_are_year_specific() -> None:
 def test_state_not_in_available_packs_is_ignored() -> None:
     """W-2 state code not matching any loaded pack is silently ignored."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[
@@ -242,6 +247,7 @@ def test_state_not_in_available_packs_is_ignored() -> None:
 def test_ga_all_filing_statuses(filing_status: FilingStatus) -> None:
     """GA produces valid output for all filing statuses."""
     inp = TaxReturnInput(
+        community_income_allocated=True,
         tax_year=2024,
         filing_status=filing_status,
         taxpayers=[

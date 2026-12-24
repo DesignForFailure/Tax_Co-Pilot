@@ -645,6 +645,31 @@ Common-household items still absent after Phase 4. Verify every parameter agains
 
 ---
 
+### M41: Historical Federal Coverage (2021–2025)
+
+**Status:** Implemented on 2026-12-23, awaiting review. Federal packs for 2021–2025; Tax Table and EIC Table behavior. Still not modeled: AMT, Schedule D Tax Worksheet (28% and unrecaptured section 1250 gain), foreign earned income exclusion, foreign tax credit, premium tax credit, kiddie tax, nonresident and dual-status returns, community income splitting, the section 199A deduction, capital gain distributions, and W-2 box 10 dependent care benefits.
+
+Known gaps that give a result without refusing:
+
+- 2021: the election to use 2019 earned income for the EIC.
+- 2021: a specified student must be at least age 24 for the childless EIC; the age 18 rule for a former foster or homeless youth is not computed.
+- A filer who can be claimed as a dependent still gets child credits.
+- Schedule SE uses household W-2 Box 1 wages, not each person's boxes 3 and 7; the $400 floor is tested on the household total.
+- The refundable American opportunity credit applies the under-24 test (Form 8863 line 7) only to a filer who can be claimed but is not, and then to every such filer under 24 not filing jointly. Others under 24 are not tested.
+- Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero.
+- 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
+- Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed.
+- Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.
+- Dependent care credit: self-employment earned income is not reduced by the deductible part of self-employment tax (Form 2441), so the credit can be too high when that income is below the expense limit.
+- Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.
+- IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.
+- A dependent's standard deduction does not reduce 1099-NEC income by the deductible SE tax.
+- The Social Security benefits worksheet omits military moving and reservist travel expenses.
+- IRA deduction for MFS with benefits and only the spouse covered: Pub. 590-A Appendix B is not applied.
+- Schedule 8812 Part II-B (three or more children).
+
+---
+
 ## Phase 6 — 1.x Usability
 
 ### M33: Authoring for Non-Coders

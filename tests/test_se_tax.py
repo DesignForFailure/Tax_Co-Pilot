@@ -36,6 +36,7 @@ from app.models.domain import (
     FilingStatus,
     Form1099NECData,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -55,6 +56,7 @@ def _run(
     manual_deduction: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=pack.tax_year,
         filing_status=FilingStatus.SINGLE,
         adjustments=(
@@ -64,6 +66,7 @@ def _run(
         ),
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",
@@ -156,10 +159,10 @@ def test_400_dollar_floor_se_tax_at_or_above() -> None:
 def test_refund_settles_against_total_liability() -> None:
     """$100k NEC: refund line owes income tax + SE tax together."""
     e, run = _run(FED_2024, nec="100000")
-    # Taxable 78,335 → income tax 12,287; + SE 14,130 = 26,417 owed.
-    assert e.resolved["fed.2024.tax.after_credits"] == Decimal("12287")
-    assert e.resolved["fed.2024.tax.total_liability"] == Decimal("26417")
-    assert run.output.refund_or_owed == Decimal("-26417")
+    # Taxable 78,335 → income tax 12,285; + SE 14,130 = 26,415 owed.
+    assert e.resolved["fed.2024.tax.after_credits"] == Decimal("12285")
+    assert e.resolved["fed.2024.tax.total_liability"] == Decimal("26415")
+    assert run.output.refund_or_owed == Decimal("-26415")
 
 
 def test_form_mapper_lines_23_24_and_owed() -> None:
@@ -167,8 +170,8 @@ def test_form_mapper_lines_23_24_and_owed() -> None:
     _, run = _run(FED_2024, nec="100000")
     pkt = map_return_run(run)
     assert pkt.form_1040.line_23 == Decimal("14130")
-    assert pkt.form_1040.line_24 == Decimal("26417")
-    assert pkt.form_1040.line_37 == Decimal("26417")
+    assert pkt.form_1040.line_24 == Decimal("26415")
+    assert pkt.form_1040.line_37 == Decimal("26415")
     assert pkt.consistency_errors == []
 
 
@@ -225,4 +228,4 @@ def test_calculate_route_parses_1099_nec() -> None:
     data = client.get(f"/runs/{run_id}/export/json").json()
     assert Decimal(data["output"]["self_employment_tax"]) == Decimal("14130")
     assert Decimal(data["output"]["agi"]) == Decimal("92935.00")
-    assert Decimal(data["output"]["refund_or_owed"]) == Decimal("-26417")
+    assert Decimal(data["output"]["refund_or_owed"]) == Decimal("-26415")

@@ -94,6 +94,12 @@ $$$$$$$$╱______   __    __       ╱$$$$$$  │  ______          $$$$$$$  │$
     </aside>
 </section>
 
+{% for notice in notices %}
+<div class="notice">
+    <p>{{ notice }}</p>
+</div>
+{% endfor %}
+
 <section class="section-anchor" id="federal-summary">
     <div class="summary-grid">
         {% for label, val in [

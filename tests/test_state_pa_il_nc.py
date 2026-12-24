@@ -37,6 +37,7 @@ from app.models.domain import (
     Form1099INTData,
     Form1099SSAData,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -59,6 +60,7 @@ def _run(
     ss_benefits: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     tp = Taxpayer(
+        age_at_year_end=70 if p65 else 40, student_status=StudentStatus.NOT_A_STUDENT,
         role=TaxpayerRole.PRIMARY,
         first_name="Golden",
         last_name="Vector",
@@ -81,6 +83,7 @@ def _run(
     if ss_benefits:
         tp.form_1099_ssas.append(Form1099SSAData(total_benefits=Decimal(ss_benefits)))
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=2024,
         filing_status=filing_status,
         qualifying_children=children,
@@ -169,11 +172,13 @@ def test_nc_mfj_deduction() -> None:
 def test_ga_resident_with_pa_wages_apportions_and_credits() -> None:
     """PA nonresident pays 3.07% × 100k × 0.4 = $1,228; GA credits it."""
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=2024,
         filing_status=FilingStatus.SINGLE,
         state_of_residence="GA",
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Multi",
                 last_name="State",

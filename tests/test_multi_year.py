@@ -36,13 +36,13 @@ CSRF = "test-csrf-token"
 def test_2023_pack_loads_correct_year() -> None:
     assert FED_2023.tax_year == 2023
     assert FED_2023.jurisdiction == "federal"
-    assert len(FED_2023.rules) == 138
+    assert len(FED_2023.rules) == 177
 
 
 def test_2024_pack_loads_correct_year() -> None:
     assert FED_2024.tax_year == 2024
     assert FED_2024.jurisdiction == "federal"
-    assert len(FED_2024.rules) == 138
+    assert len(FED_2024.rules) == 177
 
 
 # ─── 2023 Federal golden tests ───────────────────────────────
@@ -52,8 +52,8 @@ def test_2023_single_w2() -> None:
     """Single filer, $50k wages, 2023.
 
     Standard deduction: $13,850. Taxable: $36,150.
-    Tax: 10% on $11,000 = $1,100 + 12% on $25,150 = $3,018 = $4,118
-    Refund: $6,000 - $4,118 = $1,882
+    Tax: 10% on $11,000 = $1,100 + 12% on $25,150 = $3,018 = $4,118; Tax Table: $4,121
+    Refund: $6,000 - $4,121 = $1,879
     """
     inp = TaxReturnInput(
         tax_year=2023,
@@ -71,16 +71,16 @@ def test_2023_single_w2() -> None:
 
     assert run.output.standard_deduction == Decimal("13850")
     assert run.output.taxable_income == Decimal("36150")
-    assert run.output.federal_tax == Decimal("4118")
-    assert run.output.refund_or_owed == Decimal("1882")
+    assert run.output.federal_tax == Decimal("4121")
+    assert run.output.refund_or_owed == Decimal("1879")
 
 
 def test_2023_mfj_w2() -> None:
     """MFJ, $85k wages, 2023.
 
     Standard deduction: $27,700. Taxable: $57,300.
-    Tax: 10% on $22,000 = $2,200 + 12% on $35,300 = $4,236 = $6,436
-    Refund: $12,000 - $6,436 = $5,564
+    Tax: 10% on $22,000 = $2,200 + 12% on $35,300 = $4,236 = $6,436; Tax Table: $6,439
+    Refund: $12,000 - $6,439 = $5,561
     """
     inp = TaxReturnInput(
         tax_year=2023,
@@ -98,8 +98,8 @@ def test_2023_mfj_w2() -> None:
 
     assert run.output.standard_deduction == Decimal("27700")
     assert run.output.taxable_income == Decimal("57300")
-    assert run.output.federal_tax == Decimal("6436")
-    assert run.output.refund_or_owed == Decimal("5564")
+    assert run.output.federal_tax == Decimal("6439")
+    assert run.output.refund_or_owed == Decimal("5561")
 
 
 def test_2023_differs_from_2024() -> None:
@@ -229,12 +229,54 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.eic.phase_in_rate",
         "fed.2023.credits.eic.phase_out_start",
         "fed.2023.credits.eic.phase_out_rate",
-        "fed.2023.credits.eic.phase_in_amount",
-        "fed.2023.credits.eic.phase_out_amount",
         "fed.2023.credits.eic.tentative",
         "fed.2023.credits.eic.investment_income",
         "fed.2023.credits.eic.eligible",
         "fed.2023.credits.eic.final",
+        # Added with the Tax Table / EIC Table and filing-situation rules.
+        "fed.2023.gross_income.ss_mfs_flag",
+        "fed.2023.gross_income.ss_base_effective",
+        "fed.2023.gross_income.ss_upper_effective",
+        "fed.2023.adjustments.sli_lower",
+        "fed.2023.adjustments.sli_upper",
+        "fed.2023.adjustments.sli_eligible",
+        "fed.2023.adjustments.sli_magi",
+        "fed.2023.adjustments.sli_ratio",
+        "fed.2023.adjustments.ira_magi",
+        "fed.2023.adjustments.ira_cov_lower",
+        "fed.2023.adjustments.ira_cov_upper",
+        "fed.2023.adjustments.ira_sp_lower",
+        "fed.2023.adjustments.ira_sp_upper",
+        "fed.2023.adjustments.ira_sp_rule",
+        "fed.2023.adjustments.ira_compensation",
+        "fed.2023.adjustments.ira_primary_only",
+        "fed.2023.adjustments.ira_primary_units",
+        "fed.2023.adjustments.ira_primary",
+        "fed.2023.adjustments.ira_spouse_only",
+        "fed.2023.adjustments.ira_spouse_units",
+        "fed.2023.adjustments.ira_spouse",
+        "fed.2023.deductions.dependent_floor",
+        "fed.2023.deductions.dependent_addon",
+        "fed.2023.credits.eic.earned_amount",
+        "fed.2023.credits.eic.phase_out_base",
+        "fed.2023.credits.eic.investment_test",
+        "fed.2023.credits.eic.status_eligible",
+        "fed.2023.credits.saver.limit_50",
+        "fed.2023.credits.saver.limit_20",
+        "fed.2023.credits.saver.limit_10",
+        "fed.2023.credits.saver.rate",
+        "fed.2023.credits.saver.final",
+        "fed.2023.credits.care.eligible",
+        "fed.2023.adjustments.ira_cov_lower_status",
+        "fed.2023.adjustments.ira_cov_lower_single",
+        "fed.2023.adjustments.ira_cov_upper_status",
+        "fed.2023.adjustments.ira_cov_upper_single",
+        "fed.2023.adjustments.ira_sp_rule_status",
+        "fed.2023.credits.eic.earned_income_elected_first",
+        "fed.2023.credits.eic.earned_income_elected_second",
+        "fed.2023.credits.eic.tentative_first",
+        "fed.2023.credits.eic.tentative_second",
+        "fed.2023.credits.care.status_ok",
         "fed.2023.credits.edu.phaseout_lower",
         "fed.2023.credits.edu.phaseout_upper",
         "fed.2023.credits.edu.eligible",
@@ -264,8 +306,6 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.adjustments.military_moving",
         "fed.2023.adjustments.reservist_travel",
         "fed.2023.credits.eic.earned_income_elected",
-        "fed.2023.credits.eic.phase_in_elected",
-        "fed.2023.credits.eic.phase_out_elected",
         "fed.2023.credits.eic.tentative_elected",
         "fed.2023.deductions.additional_rate",
         "fed.2023.deductions.additional_standard",

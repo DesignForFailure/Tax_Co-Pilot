@@ -35,6 +35,7 @@ from app.engine.rule_loader import RulePack
 from app.models.domain import (
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -62,11 +63,13 @@ def _run(
     renter: bool = False,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=year,
         filing_status=filing_status,
         qualifying_children=children,
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",

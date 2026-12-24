@@ -50,6 +50,30 @@ class TaxpayerRole(StrEnum):
     SPOUSE = "spouse"
 
 
+class ResidencyStatus(StrEnum):
+    """Federal income tax residency of a person for the whole tax year."""
+
+    CITIZEN_OR_RESIDENT = "citizen_or_resident"
+    NONRESIDENT_ALIEN = "nonresident_alien"
+    DUAL_STATUS = "dual_status"
+
+
+class StudentStatus(StrEnum):
+    """Enrolment during at least 5 calendar months of the year."""
+
+    NOT_A_STUDENT = "no"
+    HALF_TIME = "half"  # at least half-time, not full-time
+    FULL_TIME = "full"
+
+
+class TinType(StrEnum):
+    """Kind of taxpayer identification number; several credits require an SSN."""
+
+    SSN = "ssn"
+    ITIN = "itin"
+    NONE = "none"
+
+
 # ─── Input Models ─────────────────────────────────────────────
 
 
@@ -120,6 +144,9 @@ class AdjustmentsData(BaseModel):
     hsa_contributions: Decimal = Decimal("0")
     educator_expenses: Decimal = Decimal("0")
     self_employment_tax_deduction: Decimal = Decimal("0")
+    # ira_contributions above is the primary taxpayer's; the phaseout and
+    # compensation limits are per person.
+    spouse_ira_contributions: Decimal = Decimal("0")
 
 
 class EducationExpenseData(BaseModel):
@@ -163,12 +190,34 @@ class Taxpayer(BaseModel):
     combat_zone_months: int = Field(default=0, ge=0, le=12)
     active_duty_moving_expenses: Decimal = Decimal("0")
     reservist_travel_expenses: Decimal = Decimal("0")
+    residency_status: ResidencyStatus = ResidencyStatus.CITIZEN_OR_RESIDENT
+    tin_type: TinType = TinType.SSN
+    # None = not stated; age tests are then assumed met (except as implied by
+    # is_65_or_older).
+    age_at_year_end: int | None = Field(default=None, ge=0, le=130)
+    # None = not answered. Used by the saver's credit and the 2021 childless EIC.
+    student_status: StudentStatus | None = None
+    # Active participant in an employer retirement plan (W-2 box 13). None =
+    # follow is_active_duty_military.
+    covered_by_retirement_plan: bool | None = None
+    # Contributions eligible for the saver's credit (Form 8880), already net
+    # of distributions.
+    retirement_savings_contributions: Decimal = Decimal("0")
+    # Schedule 1-A (2025): qualified tips and qualified overtime premium.
+    qualified_tips: Decimal = Decimal("0")
+    qualified_overtime: Decimal = Decimal("0")
     w2s: list[W2Data] = Field(default_factory=list)
     form_1099_ints: list[Form1099INTData] = Field(default_factory=list)
     form_1099_divs: list[Form1099DIVData] = Field(default_factory=list)
     form_1099_bs: list[Form1099BData] = Field(default_factory=list)
     form_1099_necs: list[Form1099NECData] = Field(default_factory=list)
     form_1099_ssas: list[Form1099SSAData] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _age_implies_65(self) -> Taxpayer:
+        if self.age_at_year_end is not None and self.age_at_year_end >= 65:
+            self.is_65_or_older = True
+        return self
 
 
 # ─── Tax Return Input (snapshot) ──────────────────────────────
@@ -202,6 +251,33 @@ class TaxReturnInput(BaseModel):
     nyc_full_year_resident: bool = False
     yonkers_full_year_resident: bool = False
     ca_renter: bool = False
+    # Filing situations (see the unsupported-scenario checks in the engine).
+    nonresident_alien_spouse: bool = False
+    nonresident_spouse_election: bool = False  # IRC 6013(g) or (h) in effect
+    community_income_allocated: bool = False  # entries already split per state law / IRC 879
+    spouse_itemizes: bool = False  # MFS only: forces a zero standard deduction
+    spouse_covered_by_retirement_plan: bool = False  # MFS only
+    lived_apart_all_year: bool = False
+    # IRC 7703(b)(3), 32(d)(2)(B): spouse not in the home for the last 6 months.
+    lived_apart_last_6_months: bool = False
+    can_be_claimed_as_dependent: bool = False
+    # Claimable, but nobody claims them: education and saver's credits stay open
+    # (IRC 25A(g)(3), 25B(c)(2)(A)).
+    dependency_not_claimed: bool = False
+    # For a claimable filer with a child: are they a qualifying child of another
+    # taxpayer (Pub. 596 Rule 10)? None = not answered.
+    qualifying_child_of_another: bool | None = None
+    # 2021 (American Rescue Plan). qualifying_children for 2021 includes
+    # 17-year-olds. None = not stated, which the 2021 calculation refuses.
+    # Children who count for the EIC but not the child tax credit (students
+    # aged 18-23, or permanently disabled at any age).
+    eic_only_children: int = Field(default=0, ge=0)
+    qualifying_children_under_6: int = Field(default=0, ge=0)
+    advance_child_tax_credit: Decimal | None = None  # Letter 6419
+    economic_impact_payment_3: Decimal | None = None  # Letter 6475
+    us_main_home_over_half_year: bool = True  # includes military stationed abroad
+    # Schedule 1-A (2025) qualified passenger vehicle loan interest.
+    car_loan_interest: Decimal = Decimal("0")
 
     @model_validator(mode="after")
     def _exclusive_ny_city_residency(self) -> TaxReturnInput:

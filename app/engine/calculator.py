@@ -41,7 +41,13 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal
 from pathlib import Path
 from typing import Any
 
-from app.engine.rule_loader import RulePack, RulePackError
+from app.engine.rule_loader import EIC_TABLE_PARAMS, RulePack, RulePackError
+from app.engine.scenario_checks import (
+    UnsupportedScenarioError,
+    check_computed_scenario,
+    check_supported_scenario,
+    resolve_situation_inputs,
+)
 from app.log import get_logger
 from app.models.domain import (
     FilingStatus,
@@ -53,6 +59,8 @@ from app.models.domain import (
 )
 
 logger = get_logger(__name__)
+
+__all__ = ["CalculationEngine", "UnsupportedScenarioError", "known_input_refs"]
 
 ROUNDING_MODES = {
     "ROUND_HALF_UP": ROUND_HALF_UP,
@@ -128,9 +136,11 @@ class CalculationEngine:
             self._evaluate_rule(self.rp.rules[rule_id])
 
     def run(self) -> ReturnRun:
+        check_supported_scenario(self.inputs, self.rp.tax_year)
         self.evaluate()
 
         yr = self.rp.tax_year
+        check_computed_scenario(self.inputs, self.rp.tax_year, self.resolved)
 
         # Headline outputs must exist: silently defaulting them to $0 would
         # seal a run reporting zero tax/refund whenever a custom pack renames
@@ -462,6 +472,8 @@ class CalculationEngine:
             Decimal("1") if self.inputs.ca_renter else Decimal("0")
         )
 
+        self.resolved.update(resolve_situation_inputs(self.inputs, self.rp.tax_year))
+
     # ─── Rule evaluation dispatch ───────────────────────────────
 
     def _evaluate_rule(self, rule: dict[str, Any]) -> None:
@@ -489,6 +501,8 @@ class CalculationEngine:
                 self._eval_bracket_table(rule)
             elif rule_type == "matrix_lookup":
                 self._eval_matrix_lookup(rule)
+            elif rule_type == "eic_table":
+                self._eval_eic_table(rule)
             else:
                 raise RulePackError(f"Unknown rule type: {rule_type}")
         finally:
@@ -726,6 +740,13 @@ class CalculationEngine:
         if not isinstance(brackets, list):
             raise RulePackError(f"Bracket table for {fs_key} must be a list")
 
+        # IRS Tax Table: below the ceiling the tax is the rate schedule applied
+        # to the midpoint of the printed income row, not to the actual income.
+        base = income
+        table = rule.get("tax_table")
+        if table is not None and income < _to_decimal(table["below"]):
+            base = tax_table_midpoint(income)
+
         total_tax = Decimal("0")
         intermediates: list[dict[str, Any]] = []
 
@@ -734,10 +755,10 @@ class CalculationEngine:
             upper = _to_decimal(b["upper"]) if b.get("upper") is not None else None
             rate = _to_decimal(b["rate"])
 
-            if income <= lower:
+            if base <= lower:
                 break
 
-            taxable_in_bracket = (min(income, upper) if upper is not None else income) - lower
+            taxable_in_bracket = (min(base, upper) if upper is not None else base) - lower
             if taxable_in_bracket <= 0:
                 continue
 
@@ -761,8 +782,11 @@ class CalculationEngine:
             for i in intermediates
         ]
         line_prefix = f"{rule.get('form_line', '')}: " if rule.get("form_line") else ""
+        table_note = (
+            f" [Tax Table row midpoint {_format_usd(base)}]" if base != income else ""
+        )
         explanation = (
-            f"{line_prefix}Tax on {_format_usd(income)} ({fs_key.upper()}): "
+            f"{line_prefix}Tax on {_format_usd(income)} ({fs_key.upper()}){table_note}: "
             + (" + ".join(parts) if parts else "$0.00")
             + f" = {_format_usd(result)}"
         )
@@ -782,6 +806,52 @@ class CalculationEngine:
                     "precision": precision,
                 },
                 explanation=explanation,
+                form_line=rule.get("form_line", ""),
+            )
+        )
+
+    def _eval_eic_table(self, rule: dict[str, Any]) -> None:
+        rule_id = rule["id"]
+        self._enforce_rule_namespace(rule_id)
+
+        params = {name: self._resolve_ref(rule[name]) for name in EIC_TABLE_PARAMS}
+        earned = self._resolve_ref(rule["earned_income"])
+        agi = self._resolve_ref(rule["agi"])
+
+        def lookup(amount: Decimal) -> Decimal:
+            return eic_table_credit(
+                amount,
+                rate_in=params["phase_in_rate"],
+                earned_amount=params["earned_amount"],
+                max_credit=params["max_credit"],
+                start=params["phase_out_start"],
+                rate_out=params["phase_out_rate"],
+                base=params["phase_out_base"],
+            )
+
+        result = lookup(earned)
+        # EIC worksheet: AGI is looked up as well only once it has reached the
+        # phaseout threshold; the smaller of the two credits is allowed.
+        gate = _ceil_to_row(params["phase_out_start"])
+        if agi != earned and agi >= gate:
+            result = min(result, lookup(agi))
+        self.resolved[rule_id] = result
+
+        self.traces.append(
+            TraceNode(
+                node_id=rule_id,
+                rule_id=rule_id,
+                rule_pack_version=self.rp.version,
+                description=rule.get("description", ""),
+                inputs={"earned_income": str(earned), "agi": str(agi)}
+                | {k: str(v) for k, v in params.items()},
+                intermediates=[],
+                result={"value": str(result), "units": "USD"},
+                explanation=(
+                    f"{rule.get('form_line', '')}: " if rule.get("form_line") else ""
+                )
+                + f"EIC Table: earned {_format_usd(earned)}, AGI {_format_usd(agi)} "
+                f"→ {_format_usd(result)}",
                 form_line=rule.get("form_line", ""),
             )
         )
@@ -934,6 +1004,63 @@ class CalculationEngine:
     def _explain_formula(self, expr: str, inputs: dict[str, Decimal], result: Decimal) -> str:
         parts = [f"{k}={_format_usd(v)}" for k, v in inputs.items()]
         return f"{expr} where {', '.join(parts)} → {_format_usd(result)}"
+
+
+def tax_table_midpoint(income: Decimal) -> Decimal:
+    """Midpoint of the IRS Tax Table row holding *income* (rows include their lower bound).
+
+    Rows are $0-5, $5-15, $15-25, then $25 wide to $3,000 and $50 wide above.
+    Returns 0 for the first row, whose printed tax is zero.
+    """
+    if income < 5:
+        return Decimal("0")
+    if income < 25:
+        return Decimal("10") if income < 15 else Decimal("20")
+    width = Decimal("25") if income < 3000 else Decimal("50")
+    return (income // width) * width + width / 2
+
+
+def _ceil_to_row(amount: Decimal) -> Decimal:
+    rows = amount // 50
+    return (rows if rows * 50 == amount else rows + 1) * 50
+
+
+def eic_table_credit(
+    amount: Decimal,
+    *,
+    rate_in: Decimal,
+    earned_amount: Decimal,
+    max_credit: Decimal,
+    start: Decimal,
+    rate_out: Decimal,
+    base: Decimal,
+) -> Decimal:
+    """Credit printed in the IRS EIC Table for *amount*.
+
+    ``base`` is the figure the phaseout is subtracted from: the unrounded
+    rate x earned-income amount in the 2021-2023 tables, the published maximum
+    credit in the 2024-2025 tables (both verified against every printed row).
+    """
+    if amount < 1 or max_credit <= 0:
+        return Decimal("0")
+    low = (amount // 50) * 50
+    high = low + 50
+    low = max(low, Decimal("1"))
+    completed = _round(start + base / rate_out, "ROUND_HALF_UP", 0)
+    if amount >= completed:
+        return Decimal("0")
+    mid = Decimal("25") if low == 1 else low + 25
+    if high > completed:
+        # The last, partial row is computed at the middle of what remains.
+        mid = (low + completed) / 2
+    if high > earned_amount:
+        credit = max_credit
+    else:
+        credit = min(_round(mid * rate_in, "ROUND_HALF_UP", 0), max_credit)
+    if low >= start:
+        reduced = _round(base - (mid - start) * rate_out, "ROUND_HALF_UP", 0)
+        credit = min(credit, reduced)
+    return max(credit, Decimal("0"))
 
 
 def known_input_refs() -> tuple[str, ...]:

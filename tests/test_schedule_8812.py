@@ -37,6 +37,7 @@ from app.engine.whatif import WhatIfEngine
 from app.models.domain import (
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -56,12 +57,14 @@ def _input(
     combat: str = "0",
 ) -> TaxReturnInput:
     return TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=year,
         filing_status=filing_status,
         qualifying_children=children,
         other_dependents=other_dependents,
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",
@@ -81,16 +84,16 @@ def _run(inp: TaxReturnInput) -> tuple[CalculationEngine, ReturnRun]:
 
 
 def test_unused_ctc_refunds_as_actc() -> None:
-    """Single, 2 children, $25k wages: tax $1,040 absorbed, $2,960 refunds."""
+    """Single, 2 children, $25k wages: tax $1,043 absorbed, $2,957 refunds."""
     e, run = _run(_input(2024, "25000", children=2))
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("1040")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("1043")
     assert e.resolved["fed.2024.credits.ctc.combined"] == Decimal("4000")
-    assert e.resolved["fed.2024.credits.ctc.final"] == Decimal("1040")
-    assert e.resolved["fed.2024.credits.actc.unused"] == Decimal("2960")
+    assert e.resolved["fed.2024.credits.ctc.final"] == Decimal("1043")
+    assert e.resolved["fed.2024.credits.actc.unused"] == Decimal("2957")
     assert e.resolved["fed.2024.credits.actc.cap"] == Decimal("3400")
     assert e.resolved["fed.2024.credits.actc.phase_in"] == Decimal("3375")
-    assert e.resolved["fed.2024.credits.actc.final"] == Decimal("2960")
-    assert run.output.additional_child_tax_credit == Decimal("2960")
+    assert e.resolved["fed.2024.credits.actc.final"] == Decimal("2957")
+    assert run.output.additional_child_tax_credit == Decimal("2957")
 
 
 def test_phase_in_limits_the_refund() -> None:
@@ -131,7 +134,7 @@ def test_odc_reduces_tax() -> None:
     e, _ = _run(_input(2024, "60000", other_dependents=2))
     assert e.resolved["fed.2024.credits.odc.base"] == Decimal("1000")
     assert e.resolved["fed.2024.credits.ctc.final"] == Decimal("1000")
-    assert e.resolved["fed.2024.tax.after_credits"] == Decimal("4216")
+    assert e.resolved["fed.2024.tax.after_credits"] == Decimal("4219")
     assert e.resolved["fed.2024.credits.actc.final"] == Decimal("0")
 
 
@@ -160,7 +163,7 @@ def test_other_credits_apply_before_ctc_limit() -> None:
     """The Form 8812 Credit Limit Worksheet subtracts other credits first."""
     e, _ = _run(_input(2024, "25000", children=2))
     assert e.resolved["fed.2024.credits.other_nonrefundable"] == Decimal("0")
-    assert e.resolved["fed.2024.credits.ctc.tax_limit"] == Decimal("1040")
+    assert e.resolved["fed.2024.credits.ctc.tax_limit"] == Decimal("1043")
 
 
 # ─── 1040 wiring ──────────────────────────────────────────────
@@ -169,7 +172,7 @@ def test_other_credits_apply_before_ctc_limit() -> None:
 def test_actc_lands_on_line_28_with_consistent_payments() -> None:
     e, run = _run(_input(2024, "25000", children=2))
     pkt = map_return_run(run)
-    assert pkt.form_1040.line_28 == Decimal("2960")
+    assert pkt.form_1040.line_28 == Decimal("2957")
     assert pkt.consistency_errors == []
     assert run.output.total_payments >= Decimal("2960")
 
@@ -183,7 +186,7 @@ def test_whatif_election_is_isolated_from_the_actc() -> None:
     comp = WhatIfEngine(FED[2024]).compare_combat_pay_election(
         _input(2024, "4000", children=1, combat="8000")
     )
-    assert comp.diffs[0]["a"] == "4080"
-    assert comp.diffs[0]["b"] == "1360"
+    assert comp.diffs[0]["a"] == "4089"
+    assert comp.diffs[0]["b"] == "1369"
     assert comp.savings == Decimal("2720")
     assert comp.scenario_a.refund_or_owed - comp.scenario_b.refund_or_owed == Decimal("2720")

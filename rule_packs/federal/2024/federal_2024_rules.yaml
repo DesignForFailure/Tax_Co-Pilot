@@ -78,13 +78,13 @@ constants:
       mfj: "32000"
       mfs: "0"
       hoh: "25000"
-      qss: "32000"
+      qss: "25000"
     upper_threshold:
       single: "34000"
       mfj: "44000"
       mfs: "0"
       hoh: "34000"
-      qss: "44000"
+      qss: "34000"
 
   adjustment_limits:
     hsa_limit:
@@ -107,7 +107,7 @@ constants:
     mfj: "400000"
     mfs: "200000"
     hoh: "200000"
-    qss: "400000"
+    qss: "200000"
 
   additional_standard_deduction:
     single: "1950"
@@ -123,7 +123,116 @@ constants:
     mfj: "250000"
     mfs: "125000"
     hoh: "200000"
-    qss: "250000"
+    qss: "200000"
+
+  # Added filing-status gates and limits (sources: see manifest.yaml).
+  dependent_std_floor:
+    single: "1300"
+    mfj: "1300"
+    mfs: "1300"
+    hoh: "1300"
+    qss: "1300"
+  dependent_std_addon:
+    single: "450"
+    mfj: "450"
+    mfs: "450"
+    hoh: "450"
+    qss: "450"
+  not_mfs:
+    single: "1"
+    mfj: "1"
+    mfs: "0"
+    hoh: "1"
+    qss: "1"
+  is_mfs:
+    single: "0"
+    mfj: "0"
+    mfs: "1"
+    hoh: "0"
+    qss: "0"
+  is_mfj:
+    single: "0"
+    mfj: "1"
+    mfs: "0"
+    hoh: "0"
+    qss: "0"
+  student_loan_phaseout:
+    lower:
+      single: "80000"
+      mfj: "165000"
+      mfs: "80000"
+      hoh: "80000"
+      qss: "80000"
+    upper:
+      single: "95000"
+      mfj: "195000"
+      mfs: "95000"
+      hoh: "95000"
+      qss: "95000"
+  ira_apart_phaseout:
+    lower:
+      single: "77000"
+      mfj: "77000"
+      mfs: "77000"
+      hoh: "77000"
+      qss: "77000"
+    upper:
+      single: "87000"
+      mfj: "87000"
+      mfs: "87000"
+      hoh: "87000"
+      qss: "87000"
+  ira_covered_phaseout:
+    lower:
+      single: "77000"
+      mfj: "123000"
+      mfs: "0"
+      hoh: "77000"
+      qss: "123000"
+    upper:
+      single: "87000"
+      mfj: "143000"
+      mfs: "10000"
+      hoh: "87000"
+      qss: "143000"
+  ira_spouse_covered_phaseout:
+    lower:
+      single: "0"
+      mfj: "230000"
+      mfs: "0"
+      hoh: "0"
+      qss: "230000"
+    upper:
+      single: "1"
+      mfj: "240000"
+      mfs: "10000"
+      hoh: "1"
+      qss: "240000"
+  ira_spouse_rule_applies:
+    single: "0"
+    mfj: "1"
+    mfs: "1"
+    hoh: "0"
+    qss: "0"
+  saver_agi_limit:
+    rate_50:
+      single: "23000"
+      mfj: "46000"
+      mfs: "23000"
+      hoh: "34500"
+      qss: "23000"
+    rate_20:
+      single: "25000"
+      mfj: "50000"
+      mfs: "25000"
+      hoh: "37500"
+      qss: "25000"
+    rate_10:
+      single: "38250"
+      mfj: "76500"
+      mfs: "38250"
+      hoh: "57375"
+      qss: "38250"
 
 rules:
   - id: "fed.2024.gross_income.wages"
@@ -226,6 +335,39 @@ rules:
     table: "constants.ss_taxability.upper_threshold"
     key: { ref: "input.filing_status" }
 
+  - id: "fed.2024.gross_income.ss_mfs_flag"
+    description: "1 when filing MFS"
+    form_line: "SS Worksheet"
+    type: "lookup"
+    table: "constants.is_mfs"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.gross_income.ss_base_effective"
+    description: "Base amount; MFS living apart all year uses $25,000 (IRC 86(c))"
+    form_line: "SS Worksheet"
+    type: "formula"
+    expression: "base + amount * mfs * apart"
+    inputs:
+      base: { ref: "fed.2024.gross_income.ss_base_threshold" }
+      amount: { literal: "25000" }
+      mfs: { ref: "fed.2024.gross_income.ss_mfs_flag" }
+      apart: { ref: "input.flag.lived_apart" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.gross_income.ss_upper_effective"
+    description: "Adjusted base amount; MFS living apart all year uses $34,000"
+    form_line: "SS Worksheet"
+    type: "formula"
+    expression: "upper + amount * mfs * apart"
+    inputs:
+      upper: { ref: "fed.2024.gross_income.ss_upper_threshold" }
+      amount: { literal: "34000" }
+      mfs: { ref: "fed.2024.gross_income.ss_mfs_flag" }
+      apart: { ref: "input.flag.lived_apart" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
   - id: "fed.2024.gross_income.ss_max_taxable"
     description: "85% of total SS benefits (maximum taxable amount)"
     form_line: "SS Worksheet Line 4"
@@ -265,8 +407,8 @@ rules:
     expression: "max(min((prov - base) * rate, (upper - base) * rate, half_ss), zero)"
     inputs:
       prov: { ref: "fed.2024.gross_income.ss_provisional" }
-      base: { ref: "fed.2024.gross_income.ss_base_threshold" }
-      upper: { ref: "fed.2024.gross_income.ss_upper_threshold" }
+      base: { ref: "fed.2024.gross_income.ss_base_effective" }
+      upper: { ref: "fed.2024.gross_income.ss_upper_effective" }
       rate: { literal: "0.50" }
       half_ss: { ref: "fed.2024.gross_income.ss_half_benefits" }
       zero: { literal: "0" }
@@ -280,7 +422,7 @@ rules:
     expression: "max((prov - upper) * rate, zero)"
     inputs:
       prov: { ref: "fed.2024.gross_income.ss_provisional" }
-      upper: { ref: "fed.2024.gross_income.ss_upper_threshold" }
+      upper: { ref: "fed.2024.gross_income.ss_upper_effective" }
       rate: { literal: "0.85" }
       zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
@@ -321,16 +463,71 @@ rules:
     table: "constants.adjustment_limits.hsa_limit"
     key: { ref: "input.filing_status" }
 
-  - id: "fed.2024.adjustments.student_loan"
-    description: "Student loan interest deduction (capped at $2,500)"
-    form_line: "Schedule 1 Line 21"
+  - id: "fed.2024.adjustments.sli_lower"
+    description: "Student loan interest phaseout start (IRC 221(b)(2))"
+    form_line: "Student Loan Interest Deduction Worksheet"
+    type: "lookup"
+    table: "constants.student_loan_phaseout.lower"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.sli_upper"
+    description: "Student loan interest phaseout end"
+    form_line: "Student Loan Interest Deduction Worksheet"
+    type: "lookup"
+    table: "constants.student_loan_phaseout.upper"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.sli_eligible"
+    description: "Student loan interest is barred for MFS (IRC 221(e)(2))"
+    form_line: "Student Loan Interest Deduction Worksheet"
+    type: "lookup"
+    table: "constants.not_mfs"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.sli_magi"
+    description: "MAGI for the student loan phaseout: total income less the other adjustments"
+    form_line: "Student Loan Interest Deduction Worksheet"
     type: "formula"
-    expression: "min(input, cap)"
+    expression: "gross - educator - hsa - ira - se - moving - travel"
     inputs:
-      input: { ref: "input.adjustments.student_loan_interest" }
-      cap: { literal: "2500" }
+      gross: { ref: "fed.2024.gross_income.total" }
+      educator: { ref: "fed.2024.adjustments.educator" }
+      hsa: { ref: "fed.2024.adjustments.hsa" }
+      ira: { ref: "fed.2024.adjustments.ira" }
+      se: { ref: "fed.2024.adjustments.se_tax" }
+      moving: { ref: "fed.2024.adjustments.military_moving" }
+      travel: { ref: "fed.2024.adjustments.reservist_travel" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
+
+  - id: "fed.2024.adjustments.sli_ratio"
+    description: "Phaseout fraction, three decimals (Pub. 970)"
+    form_line: "Student Loan Interest Deduction Worksheet"
+    type: "formula"
+    expression: "min(max((magi - lower) / (upper - lower), 0), one)"
+    inputs:
+      magi: { ref: "fed.2024.adjustments.sli_magi" }
+      lower: { ref: "fed.2024.adjustments.sli_lower" }
+      upper: { ref: "fed.2024.adjustments.sli_upper" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 3
+
+  - id: "fed.2024.adjustments.student_loan"
+    description: "Student loan interest deduction: capped at $2,500, phased out by MAGI, not allowed for MFS or dependents"
+    form_line: "Schedule 1 Line 21"
+    type: "formula"
+    expression: "min(paid, cap) * (one - ratio) * eligible * (one - dep) * unmarried"
+    inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
+      paid: { ref: "input.adjustments.student_loan_interest" }
+      cap: { literal: "2500" }
+      ratio: { ref: "fed.2024.adjustments.sli_ratio" }
+      eligible: { ref: "fed.2024.adjustments.sli_eligible" }
+      dep: { ref: "input.flag.claimed_dependent" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
 
   - id: "fed.2024.adjustments.educator"
     description: "Educator expenses deduction (capped at $300)"
@@ -354,14 +551,232 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
+  - id: "fed.2024.adjustments.ira_magi"
+    description: "MAGI for the IRA phaseout (before IRA and student loan deductions; Social Security with a covered plan is refused)"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "wages + interest + dividends + gains + se_inc + other - educator - hsa - se - moving - travel"
+    inputs:
+      wages: { ref: "fed.2024.gross_income.wages" }
+      interest: { ref: "fed.2024.gross_income.interest" }
+      dividends: { ref: "fed.2024.gross_income.dividends" }
+      gains: { ref: "fed.2024.gross_income.capital_gains_limited" }
+      se_inc: { ref: "fed.2024.gross_income.self_employment" }
+      other: { ref: "fed.2024.gross_income.other" }
+      educator: { ref: "fed.2024.adjustments.educator" }
+      hsa: { ref: "fed.2024.adjustments.hsa" }
+      se: { ref: "fed.2024.adjustments.se_tax" }
+      moving: { ref: "fed.2024.adjustments.military_moving" }
+      travel: { ref: "fed.2024.adjustments.reservist_travel" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_cov_lower_status"
+    description: "IRA phaseout start for an active plan participant (IRC 219(g))"
+    form_line: "IRA Deduction Worksheet"
+    type: "lookup"
+    table: "constants.ira_covered_phaseout.lower"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_cov_lower_single"
+    description: "Single IRA phaseout lower bound, for filers living apart"
+    form_line: "Pub. 590-A"
+    type: "lookup"
+    table: "constants.ira_apart_phaseout.lower"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_cov_lower"
+    description: "IRA phaseout lower bound for an active participant; Single if living apart all year (IRC 219(g)(4))"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "joint * (one - apart) + single * apart"
+    inputs:
+      joint: { ref: "fed.2024.adjustments.ira_cov_lower_status" }
+      single: { ref: "fed.2024.adjustments.ira_cov_lower_single" }
+      apart: { ref: "input.flag.lived_apart" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_cov_upper_status"
+    description: "IRA phaseout end for an active plan participant"
+    form_line: "IRA Deduction Worksheet"
+    type: "lookup"
+    table: "constants.ira_covered_phaseout.upper"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_cov_upper_single"
+    description: "Single IRA phaseout upper bound, for filers living apart"
+    form_line: "Pub. 590-A"
+    type: "lookup"
+    table: "constants.ira_apart_phaseout.upper"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_cov_upper"
+    description: "IRA phaseout upper bound for an active participant; Single if living apart all year (IRC 219(g)(4))"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "joint * (one - apart) + single * apart"
+    inputs:
+      joint: { ref: "fed.2024.adjustments.ira_cov_upper_status" }
+      single: { ref: "fed.2024.adjustments.ira_cov_upper_single" }
+      apart: { ref: "input.flag.lived_apart" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_sp_lower"
+    description: "IRA phaseout start when only the spouse participates (IRC 219(g)(7))"
+    form_line: "IRA Deduction Worksheet"
+    type: "lookup"
+    table: "constants.ira_spouse_covered_phaseout.lower"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_sp_upper"
+    description: "IRA phaseout end when only the spouse participates"
+    form_line: "IRA Deduction Worksheet"
+    type: "lookup"
+    table: "constants.ira_spouse_covered_phaseout.upper"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_sp_rule_status"
+    description: "Statuses where a spouse participation matters"
+    form_line: "IRA Deduction Worksheet"
+    type: "lookup"
+    table: "constants.ira_spouse_rule_applies"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.adjustments.ira_sp_rule"
+    description: "A spouse's participation is ignored when living apart all year (IRC 219(g)(4))"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "rule * (one - apart)"
+    inputs:
+      rule: { ref: "fed.2024.adjustments.ira_sp_rule_status" }
+      apart: { ref: "input.flag.lived_apart" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.adjustments.ira_compensation"
+    description: "Compensation supporting an IRA contribution: self-employment less deductible SE tax (Pub. 590-A; includes nontaxable combat pay, IRC 219(f)(7))"
+    form_line: "Pub 590-A"
+    type: "formula"
+    expression: "earned - se_half + combat"
+    inputs:
+      earned: { ref: "input.earned_income.total" }
+      se_half: { ref: "fed.2024.se.deduction" }
+      combat: { ref: "input.military.combat_pay" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_primary_only"
+    description: "1 when the primary taxpayer is not covered but a spouse participation applies"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "other * (one - cov) * rule"
+    inputs:
+      other: { ref: "input.ira.spouse_covered" }
+      cov: { ref: "input.ira.primary_covered" }
+      rule: { ref: "fed.2024.adjustments.ira_sp_rule" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.adjustments.ira_primary_units"
+    description: "Reduced IRA limit of the primary taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2)"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "(full + catchup * age) * (one - min(max((magi - (cl * cov + sl * only + big * (one - cov - only))) / ((cu - cl) * cov + (su - sl) * only + (one - cov - only)), 0), one)) / ten"
+    inputs:
+      full: { literal: "7000" }
+      catchup: { literal: "1000" }
+      age: { ref: "input.ira.primary_age_50" }
+      magi: { ref: "fed.2024.adjustments.ira_magi" }
+      cl: { ref: "fed.2024.adjustments.ira_cov_lower" }
+      cu: { ref: "fed.2024.adjustments.ira_cov_upper" }
+      sl: { ref: "fed.2024.adjustments.ira_sp_lower" }
+      su: { ref: "fed.2024.adjustments.ira_sp_upper" }
+      cov: { ref: "input.ira.primary_covered" }
+      only: { ref: "fed.2024.adjustments.ira_primary_only" }
+      big: { literal: "1000000000" }
+      ten: { literal: "10" }
+      one: { literal: "1" }
+    rounding: "ROUND_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.adjustments.ira_primary"
+    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout)"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "min(paid, max(units * ten, floor * min(units, one)))"
+    inputs:
+      paid: { ref: "input.adjustments.ira_contributions" }
+      units: { ref: "fed.2024.adjustments.ira_primary_units" }
+      ten: { literal: "10" }
+      floor: { literal: "200" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.adjustments.ira_spouse_only"
+    description: "1 when the spouse taxpayer is not covered but a spouse participation applies"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "other * (one - cov) * rule"
+    inputs:
+      other: { ref: "input.ira.primary_covered" }
+      cov: { ref: "input.ira.spouse_covered" }
+      rule: { ref: "fed.2024.adjustments.ira_sp_rule" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.adjustments.ira_spouse_units"
+    description: "Reduced IRA limit of the spouse taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2)"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "(full + catchup * age) * (one - min(max((magi - (cl * cov + sl * only + big * (one - cov - only))) / ((cu - cl) * cov + (su - sl) * only + (one - cov - only)), 0), one)) / ten"
+    inputs:
+      full: { literal: "7000" }
+      catchup: { literal: "1000" }
+      age: { ref: "input.ira.spouse_age_50" }
+      magi: { ref: "fed.2024.adjustments.ira_magi" }
+      cl: { ref: "fed.2024.adjustments.ira_cov_lower" }
+      cu: { ref: "fed.2024.adjustments.ira_cov_upper" }
+      sl: { ref: "fed.2024.adjustments.ira_sp_lower" }
+      su: { ref: "fed.2024.adjustments.ira_sp_upper" }
+      cov: { ref: "input.ira.spouse_covered" }
+      only: { ref: "fed.2024.adjustments.ira_spouse_only" }
+      big: { literal: "1000000000" }
+      ten: { literal: "10" }
+      one: { literal: "1" }
+    rounding: "ROUND_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.adjustments.ira_spouse"
+    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout)"
+    form_line: "IRA Deduction Worksheet"
+    type: "formula"
+    expression: "min(paid, max(units * ten, floor * min(units, one)))"
+    inputs:
+      paid: { ref: "input.ira.spouse_contributions" }
+      units: { ref: "fed.2024.adjustments.ira_spouse_units" }
+      ten: { literal: "10" }
+      floor: { literal: "200" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
   - id: "fed.2024.adjustments.ira"
-    description: "IRA deduction (capped at $7,000)"
+    description: "IRA deduction: $7,000 per person plus $1,000 at 50+, phased out for plan participants, limited to compensation"
     form_line: "Schedule 1 Line 20"
     type: "formula"
-    expression: "min(input, cap)"
+    expression: "min(first + second, comp)"
     inputs:
-      input: { ref: "input.adjustments.ira_contributions" }
-      cap: { literal: "7000" }
+      first: { ref: "fed.2024.adjustments.ira_primary" }
+      second: { ref: "fed.2024.adjustments.ira_spouse" }
+      comp: { ref: "fed.2024.adjustments.ira_compensation" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -465,7 +880,7 @@ rules:
 
   - id: "fed.2024.standard_deduction"
     description: "Standard deduction for 2024"
-    form_line: "1040 Line 13"
+    form_line: "Standard deduction amount (1040 instructions)"
     type: "lookup"
     table: "constants.standard_deduction"
     key: { ref: "input.filing_status" }
@@ -488,14 +903,34 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
+  - id: "fed.2024.deductions.dependent_floor"
+    description: "Minimum standard deduction of a dependent (IRC 63(c)(5))"
+    form_line: "Standard Deduction Worksheet for Dependents"
+    type: "lookup"
+    table: "constants.dependent_std_floor"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.deductions.dependent_addon"
+    description: "Amount added to a dependent earned income (IRC 63(c)(5))"
+    form_line: "Standard Deduction Worksheet for Dependents"
+    type: "lookup"
+    table: "constants.dependent_std_addon"
+    key: { ref: "input.filing_status" }
+
   - id: "fed.2024.deductions.standard_total"
-    description: "Standard deduction including age-65+/blind additions"
+    description: "Standard deduction including age-65+/blind additions; limited for dependents; zero when an MFS spouse itemizes (IRC 63(c)(6))"
     form_line: "Standard Deduction Worksheet"
     type: "formula"
-    expression: "base + additional"
+    expression: "(base * (one - dep) + min(base, max(floor, earned + addon)) * dep + additional) * (one - zeroed)"
     inputs:
       base: { ref: "fed.2024.standard_deduction" }
       additional: { ref: "fed.2024.deductions.additional_standard" }
+      floor: { ref: "fed.2024.deductions.dependent_floor" }
+      addon: { ref: "fed.2024.deductions.dependent_addon" }
+      earned: { ref: "input.earned_income.total" }
+      dep: { ref: "input.flag.dependent_filer" }
+      zeroed: { ref: "input.flag.spouse_itemizes" }
+      one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -629,6 +1064,8 @@ rules:
     key: { ref: "input.filing_status" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
+    # Below the ceiling the IRS Tax Table applies (row midpoint), see manifest.
+    tax_table: { below: "100000" }
     tables:
       single:
         - { lower: "0", upper: "11600", rate: "0.10" }
@@ -712,14 +1149,17 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2024.carryover.used"
-    description: "Capital loss absorbed this year, up to the IRC 1211(b) limit (assumes the full limit is used; the Carryover Worksheet's negative-taxable-income adjustment is unmodeled)"
-    form_line: "Capital Loss Carryover Worksheet"
+    description: "Capital loss absorbed this year: the deductible loss, but not more than taxable income (negative if below zero) plus that loss"
+    form_line: "Capital Loss Carryover Worksheet lines 1-4"
     type: "formula"
-    expression: "min(max(0 - st - lt, 0), 0 - neg_limit)"
+    expression: "min(min(max(0 - st - lt, 0), 0 - neg_limit), max(gross - adj - deduction + min(max(0 - st - lt, 0), 0 - neg_limit), 0))"
     inputs:
       st: { ref: "fed.2024.income.short_term_net" }
       lt: { ref: "fed.2024.income.long_term_net" }
       neg_limit: { ref: "fed.2024.gross_income.capital_loss_limit" }
+      gross: { ref: "fed.2024.gross_income.total" }
+      adj: { ref: "fed.2024.adjustments.total" }
+      deduction: { ref: "fed.2024.deductions.applied" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -814,6 +1254,8 @@ rules:
     key: { ref: "input.filing_status" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
+    # Below the ceiling the IRS Tax Table applies (row midpoint), see manifest.
+    tax_table: { below: "100000" }
     tables:
       single:
         - { lower: "0", upper: "11600", rate: "0.10" }
@@ -887,8 +1329,9 @@ rules:
     description: "Child tax credit base amount ($2,000 per qualifying child)"
     form_line: "Form 8812 Line 5"
     type: "formula"
-    expression: "children * credit"
+    expression: "(children * credit) * tin"
     inputs:
+      tin: { ref: "input.flag.all_tin" }
       children: { ref: "input.qualifying_children" }
       credit: { literal: "2000" }
     rounding: "ROUND_HALF_UP"
@@ -929,8 +1372,9 @@ rules:
     description: "Credit for other dependents: $500 per dependent who is not a CTC qualifying child (IRC 24(h)(4); never refundable)"
     form_line: "Form 8812 Line 7"
     type: "formula"
-    expression: "dependents * credit"
+    expression: "(dependents * credit) * tin"
     inputs:
+      tin: { ref: "input.flag.all_tin" }
       dependents: { ref: "input.other_dependents" }
       credit: { literal: "500" }
     rounding: "ROUND_HALF_UP"
@@ -957,6 +1401,7 @@ rules:
         - { ref: "fed.2024.credits.edu.aotc_nonrefundable" }
         - { ref: "fed.2024.credits.edu.llc" }
         - { ref: "fed.2024.credits.care.final" }
+        - { ref: "fed.2024.credits.saver.final" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -1049,6 +1494,7 @@ rules:
         - { ref: "fed.2024.credits.edu.aotc_nonrefundable" }
         - { ref: "fed.2024.credits.edu.llc" }
         - { ref: "fed.2024.credits.care.final" }
+        - { ref: "fed.2024.credits.saver.final" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -1056,9 +1502,10 @@ rules:
     description: "Qualifying children for EIC, capped at 3 (parameters do not grow past three)"
     form_line: "Schedule EIC"
     type: "formula"
-    expression: "min(kids, cap)"
+    expression: "min(kids + extra, cap)"
     inputs:
       kids: { ref: "input.qualifying_children" }
+      extra: { ref: "input.eic.extra_children" }
       cap: { literal: "3" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -1211,41 +1658,62 @@ rules:
         "2": "0.2106"
         "3": "0.2106"
 
-  - id: "fed.2024.credits.eic.phase_in_amount"
-    description: "EIC phase-in amount (earned income times credit rate, capped at the maximum credit)"
-    form_line: "EIC Worksheet"
-    type: "formula"
-    expression: "min(earned * rate, max_credit)"
-    inputs:
-      earned: { ref: "fed.2024.credits.eic.earned_income" }
-      rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
-      max_credit: { ref: "fed.2024.credits.eic.max_credit" }
-    rounding: "ROUND_HALF_UP"
-    rounding_precision: 2
+  - id: "fed.2024.credits.eic.earned_amount"
+    description: "EIC earned income amount (IRC 32(b)(2))"
+    form_line: "EIC Parameters"
+    type: "matrix_lookup"
+    keys:
+      - "input.filing_status"
+      - { ref: "fed.2024.credits.eic.num_children" }
+    table:
+      single:
+        "0": "8260"
+        "1": "12390"
+        "2": "17400"
+        "3": "17400"
+      mfj:
+        "0": "8260"
+        "1": "12390"
+        "2": "17400"
+        "3": "17400"
+      mfs:
+        "0": "8260"
+        "1": "12390"
+        "2": "17400"
+        "3": "17400"
+      hoh:
+        "0": "8260"
+        "1": "12390"
+        "2": "17400"
+        "3": "17400"
+      qss:
+        "0": "8260"
+        "1": "12390"
+        "2": "17400"
+        "3": "17400"
 
-  - id: "fed.2024.credits.eic.phase_out_amount"
-    description: "EIC phaseout: reduction based on the greater of AGI or earned income above the threshold"
-    form_line: "EIC Worksheet"
+  - id: "fed.2024.credits.eic.phase_out_base"
+    description: "Figure the phaseout is subtracted from in the printed EIC Table"
+    form_line: "EIC Table"
     type: "formula"
-    expression: "max((max(agi, earned) - start) * rate, 0)"
+    expression: "full"
     inputs:
-      agi: { ref: "fed.2024.agi.total" }
-      earned: { ref: "fed.2024.credits.eic.earned_income" }
-      start: { ref: "fed.2024.credits.eic.phase_out_start" }
-      rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
-    rounding: "ROUND_HALF_UP"
-    rounding_precision: 2
-
-  - id: "fed.2024.credits.eic.tentative"
-    description: "Tentative EIC before the investment income test"
-    form_line: "EIC Worksheet"
-    type: "formula"
-    expression: "max(phase_in - phase_out, 0)"
-    inputs:
-      phase_in: { ref: "fed.2024.credits.eic.phase_in_amount" }
-      phase_out: { ref: "fed.2024.credits.eic.phase_out_amount" }
+      full: { ref: "fed.2024.credits.eic.max_credit" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
+
+  - id: "fed.2024.credits.eic.tentative"
+    description: "Tentative EIC from the EIC Table, before the eligibility tests"
+    form_line: "EIC Table"
+    type: "eic_table"
+    earned_income: { ref: "fed.2024.credits.eic.earned_income" }
+    agi: { ref: "fed.2024.agi.total" }
+    phase_in_rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
+    earned_amount: { ref: "fed.2024.credits.eic.earned_amount" }
+    max_credit: { ref: "fed.2024.credits.eic.max_credit" }
+    phase_out_start: { ref: "fed.2024.credits.eic.phase_out_start" }
+    phase_out_rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
+    phase_out_base: { ref: "fed.2024.credits.eic.phase_out_base" }
 
   - id: "fed.2024.credits.eic.earned_income_elected"
     description: "EIC earned income under the combat pay election: nontaxable combat pay (W-2 Box 12 Q) added to earned income, all-or-nothing per IRC 32(c)(2)(B)(vi)"
@@ -1258,41 +1726,66 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
-  - id: "fed.2024.credits.eic.phase_in_elected"
-    description: "EIC phase-in amount under the combat pay election"
-    form_line: "EIC Worksheet (combat pay election)"
-    type: "formula"
-    expression: "min(earned * rate, max_credit)"
-    inputs:
-      earned: { ref: "fed.2024.credits.eic.earned_income_elected" }
-      rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
-      max_credit: { ref: "fed.2024.credits.eic.max_credit" }
-    rounding: "ROUND_HALF_UP"
-    rounding_precision: 2
-
-  - id: "fed.2024.credits.eic.phase_out_elected"
-    description: "EIC phaseout under the combat pay election (elected earned income also enters the greater-of comparison with AGI)"
-    form_line: "EIC Worksheet (combat pay election)"
-    type: "formula"
-    expression: "max((max(agi, earned) - start) * rate, 0)"
-    inputs:
-      agi: { ref: "fed.2024.agi.total" }
-      earned: { ref: "fed.2024.credits.eic.earned_income_elected" }
-      start: { ref: "fed.2024.credits.eic.phase_out_start" }
-      rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
-    rounding: "ROUND_HALF_UP"
-    rounding_precision: 2
-
   - id: "fed.2024.credits.eic.tentative_elected"
-    description: "Tentative EIC under the combat pay election, before the investment income test"
+    description: "Tentative EIC from the EIC Table under the combat pay election"
+    form_line: "EIC Table"
+    type: "eic_table"
+    earned_income: { ref: "fed.2024.credits.eic.earned_income_elected" }
+    agi: { ref: "fed.2024.agi.total" }
+    phase_in_rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
+    earned_amount: { ref: "fed.2024.credits.eic.earned_amount" }
+    max_credit: { ref: "fed.2024.credits.eic.max_credit" }
+    phase_out_start: { ref: "fed.2024.credits.eic.phase_out_start" }
+    phase_out_rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
+    phase_out_base: { ref: "fed.2024.credits.eic.phase_out_base" }
+
+  - id: "fed.2024.credits.eic.earned_income_elected_first"
+    description: "Earned income when only the first person on the return elects to include combat pay"
     form_line: "EIC Worksheet (combat pay election)"
     type: "formula"
-    expression: "max(phase_in - phase_out, 0)"
+    expression: "earned + combat_pay"
     inputs:
-      phase_in: { ref: "fed.2024.credits.eic.phase_in_elected" }
-      phase_out: { ref: "fed.2024.credits.eic.phase_out_elected" }
+      earned: { ref: "fed.2024.credits.eic.earned_income" }
+      combat_pay: { ref: "input.military.combat_pay_first" }
     rounding: "ROUND_HALF_UP"
-    rounding_precision: 0
+    rounding_precision: 2
+
+  - id: "fed.2024.credits.eic.tentative_first"
+    description: "Tentative EIC from the EIC Table with only the first person's election"
+    form_line: "EIC Table"
+    type: "eic_table"
+    earned_income: { ref: "fed.2024.credits.eic.earned_income_elected_first" }
+    agi: { ref: "fed.2024.agi.total" }
+    phase_in_rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
+    earned_amount: { ref: "fed.2024.credits.eic.earned_amount" }
+    max_credit: { ref: "fed.2024.credits.eic.max_credit" }
+    phase_out_start: { ref: "fed.2024.credits.eic.phase_out_start" }
+    phase_out_rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
+    phase_out_base: { ref: "fed.2024.credits.eic.phase_out_base" }
+
+  - id: "fed.2024.credits.eic.earned_income_elected_second"
+    description: "Earned income when only the second person on the return elects to include combat pay"
+    form_line: "EIC Worksheet (combat pay election)"
+    type: "formula"
+    expression: "earned + combat_pay"
+    inputs:
+      earned: { ref: "fed.2024.credits.eic.earned_income" }
+      combat_pay: { ref: "input.military.combat_pay_second" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.credits.eic.tentative_second"
+    description: "Tentative EIC from the EIC Table with only the second person's election"
+    form_line: "EIC Table"
+    type: "eic_table"
+    earned_income: { ref: "fed.2024.credits.eic.earned_income_elected_second" }
+    agi: { ref: "fed.2024.agi.total" }
+    phase_in_rate: { ref: "fed.2024.credits.eic.phase_in_rate" }
+    earned_amount: { ref: "fed.2024.credits.eic.earned_amount" }
+    max_credit: { ref: "fed.2024.credits.eic.max_credit" }
+    phase_out_start: { ref: "fed.2024.credits.eic.phase_out_start" }
+    phase_out_rate: { ref: "fed.2024.credits.eic.phase_out_rate" }
+    phase_out_base: { ref: "fed.2024.credits.eic.phase_out_base" }
 
   - id: "fed.2024.credits.eic.investment_income"
     description: "Investment income for the EIC limit: taxable + tax-exempt interest, dividends, and net capital gain (not below zero)"
@@ -1307,7 +1800,7 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
-  - id: "fed.2024.credits.eic.eligible"
+  - id: "fed.2024.credits.eic.investment_test"
     description: "Investment income test (2024 limit $11600): 1 when at or under the limit, else 0"
     form_line: "Pub 596 Rule 6"
     type: "formula"
@@ -1320,14 +1813,41 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
+  - id: "fed.2024.credits.eic.status_eligible"
+    description: "MFS is not eligible (the separated-spouse exception is not computed)"
+    form_line: "Pub 596 Rule 3"
+    type: "lookup"
+    table: "constants.not_mfs"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.credits.eic.eligible"
+    description: "All EIC tests: investment income, SSN for everyone on the return, status, age when childless, not a dependent"
+    form_line: "Pub 596"
+    type: "formula"
+    expression: "investment * ssn * status * (one - dep) * max(min(kids, one), age) * home * married_ok"
+    inputs:
+      investment: { ref: "fed.2024.credits.eic.investment_test" }
+      ssn: { ref: "input.flag.all_ssn" }
+      status: { ref: "fed.2024.credits.eic.status_eligible" }
+      dep: { ref: "input.flag.eic_dependent_bar" }
+      kids: { ref: "fed.2024.credits.eic.num_children" }
+      age: { ref: "input.flag.childless_age_25_64" }
+      home: { ref: "input.flag.us_home" }
+      married_ok: { ref: "input.flag.eic_married_ok" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
   - id: "fed.2024.credits.eic.final"
     description: "Earned income credit (refundable; reported with payments). Takes the better of the base credit or the combat pay election (IRC 32(c)(2)(B)(vi)); the trace records both tentative amounts"
     form_line: "1040 Line 27"
     type: "formula"
-    expression: "max(tentative, tentative_elected) * eligible"
+    expression: "max(max(tentative, tentative_elected), max(first, second)) * eligible"
     inputs:
       tentative: { ref: "fed.2024.credits.eic.tentative" }
       tentative_elected: { ref: "fed.2024.credits.eic.tentative_elected" }
+      first: { ref: "fed.2024.credits.eic.tentative_first" }
+      second: { ref: "fed.2024.credits.eic.tentative_second" }
       eligible: { ref: "fed.2024.credits.eic.eligible" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -1357,12 +1877,14 @@ rules:
     description: "MAGI phaseout ratio (Form 8863 lines 2-6; AGI used as MAGI — foreign exclusions unmodeled)"
     form_line: "Form 8863 Line 6"
     type: "formula"
-    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible"
+    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried"
     inputs:
+      unmarried: { ref: "input.flag.unmarried_ok" }
       upper: { ref: "fed.2024.credits.edu.phaseout_upper" }
       lower: { ref: "fed.2024.credits.edu.phaseout_lower" }
       agi: { ref: "fed.2024.agi.total" }
       one: { literal: "1" }
+      dep: { ref: "input.flag.claimed_dependent" }
       eligible: { ref: "fed.2024.credits.edu.eligible" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 3
@@ -1380,24 +1902,26 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2024.credits.edu.aotc"
-    description: "American Opportunity Credit after MAGI phaseout"
+    description: "American Opportunity Credit after MAGI phaseout; none unless the filers have an SSN or ITIN (Form 8863 instructions, Table 1)"
     form_line: "Form 8863 Line 7"
     type: "formula"
-    expression: "tentative * ratio"
+    expression: "tentative * ratio * tin"
     inputs:
       tentative: { ref: "fed.2024.credits.edu.aotc_tentative" }
       ratio: { ref: "fed.2024.credits.edu.ratio" }
+      tin: { ref: "input.flag.all_tin" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
   - id: "fed.2024.credits.edu.aotc_refundable"
-    description: "Refundable 40% of the AOTC (paid out even with zero tax)"
+    description: "Refundable 40% of the AOTC (paid out even with zero tax); none for an unclaimed dependent under 24 (Form 8863 line 7)"
     form_line: "1040 Line 29"
     type: "formula"
-    expression: "aotc * rate"
+    expression: "aotc * rate * allowed"
     inputs:
       aotc: { ref: "fed.2024.credits.edu.aotc" }
       rate: { literal: "0.40" }
+      allowed: { ref: "input.flag.aotc_refundable_ok" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -1432,6 +1956,59 @@ rules:
     inputs:
       tentative: { ref: "fed.2024.credits.edu.llc_tentative" }
       ratio: { ref: "fed.2024.credits.edu.ratio" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.credits.saver.limit_50"
+    description: "Saver's credit: AGI limit for the 50% rate"
+    form_line: "Form 8880 Line 9"
+    type: "lookup"
+    table: "constants.saver_agi_limit.rate_50"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.credits.saver.limit_20"
+    description: "Saver's credit: AGI limit for the 20% rate"
+    form_line: "Form 8880 Line 9"
+    type: "lookup"
+    table: "constants.saver_agi_limit.rate_20"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.credits.saver.limit_10"
+    description: "Saver's credit: AGI limit for the 10% rate"
+    form_line: "Form 8880 Line 9"
+    type: "lookup"
+    table: "constants.saver_agi_limit.rate_10"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.credits.saver.rate"
+    description: "Saver's credit rate by AGI (IRC 25B(b))"
+    form_line: "Form 8880 Line 9"
+    type: "formula"
+    expression: "r10 * (one - min(max((agi - t10) * h, 0), one)) + r10 * (one - min(max((agi - t20) * h, 0), one)) + r30 * (one - min(max((agi - t50) * h, 0), one))"
+    inputs:
+      agi: { ref: "fed.2024.agi.total" }
+      t10: { ref: "fed.2024.credits.saver.limit_10" }
+      t20: { ref: "fed.2024.credits.saver.limit_20" }
+      t50: { ref: "fed.2024.credits.saver.limit_50" }
+      r10: { literal: "0.1" }
+      r30: { literal: "0.3" }
+      h: { literal: "100" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.credits.saver.final"
+    description: "Saver's credit: rate times up to $2,000 of contributions per person; not for dependents (age and student tests are not checked)"
+    form_line: "Schedule 3 Line 4"
+    type: "formula"
+    expression: "(min(first, cap) + min(second, cap)) * rate * (one - dep)"
+    inputs:
+      first: { ref: "input.savers.first" }
+      second: { ref: "input.savers.second" }
+      cap: { literal: "2000" }
+      rate: { ref: "fed.2024.credits.saver.rate" }
+      dep: { ref: "input.flag.claimed_dependent" }
+      one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -1514,14 +2091,35 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
+  - id: "fed.2024.credits.care.status_ok"
+    description: "Care credit is not allowed for MFS (IRC 21(e)(2); the separated-spouse exception is not computed)"
+    form_line: "Form 2441 Line A"
+    type: "lookup"
+    table: "constants.not_mfs"
+    key: { ref: "input.filing_status" }
+
+  - id: "fed.2024.credits.care.eligible"
+    description: "Married filers must file jointly (IRC 21(e)(2)); living apart is recognized only for head of household with a nonresident spouse"
+    form_line: "Form 2441 Line A"
+    type: "formula"
+    expression: "status_ok * married_ok"
+    inputs:
+      status_ok: { ref: "fed.2024.credits.care.status_ok" }
+      married_ok: { ref: "input.flag.care_married_ok" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
   - id: "fed.2024.credits.care.final"
     description: "Credit for child and dependent care expenses (nonrefundable)"
     form_line: "Form 2441 Line 9"
     type: "formula"
-    expression: "expenses * rate"
+    expression: "expenses * rate * eligible * (one - dep)"
     inputs:
       expenses: { ref: "fed.2024.credits.care.eligible_expenses" }
       rate: { ref: "fed.2024.credits.care.rate" }
+      eligible: { ref: "fed.2024.credits.care.eligible" }
+      dep: { ref: "input.flag.dependent_filer" }
+      one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -1570,7 +2168,7 @@ rules:
   # Additional Medicare Tax (M27, Form 8959; M29 wired W-2 Box 5/6 in,
   # including Part IV surtax withholding). RRTA compensation unmodeled.
   - id: "fed.2024.addl_medicare.threshold"
-    description: "Additional Medicare Tax threshold (IRC 3101(b)(2): $200k single/HoH, $250k MFJ/QSS, $125k MFS; statutory, not indexed)"
+    description: "Additional Medicare Tax threshold (IRC 3101(b)(2): $200k single/HoH, $250,000 MFJ; $200,000 others, including QSS, $125k MFS; statutory, not indexed)"
     form_line: "Form 8959"
     type: "lookup"
     table: "constants.additional_medicare_threshold"

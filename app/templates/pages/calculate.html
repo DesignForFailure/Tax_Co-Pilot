@@ -45,6 +45,36 @@
 </div>
 {% endif %}
 
+<div class="notice">
+    <h2>Not Calculated: Check These by Hand</h2>
+    <ul>
+        <li>Capital gain distributions (1099-DIV box 2a) have no field.</li>
+        <li>Foreign tax credit (1099-DIV box 7 and other foreign tax).</li>
+        <li>Section 199A deduction (self-employment income and REIT dividends).</li>
+        <li>Dependent care benefits (W-2 box 10) have no field.</li>
+        <li>Alternative minimum tax.</li>
+        <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
+        <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
+        <li>If you can be claimed as a dependent, you cannot claim dependents. Child credits are still calculated: enter no dependents, but count a child who qualifies you for the earned income credit in the EIC-children field.</li>
+        <li>Self-employment tax: the Social Security wage base uses W-2 Box 1 for the whole household, not boxes 3 and 7 for each person, and the $400 floor is also tested on the household total.</li>
+        <li>Refundable American opportunity credit: the under-24 test (Form 8863 line 7) is applied only when you mark that you can be claimed but nobody claims you, and then to every such filer under 24 not filing jointly, even one the test would not bar. Other filers under 24 are not tested.</li>
+        <li>Dependent's standard deduction: 1099-NEC income is not reduced by the deductible part of self-employment tax.</li>
+        <li>Taxable Social Security: the worksheet does not subtract military moving or reservist travel expenses.</li>
+        <li>IRA deduction, married filing separately with Social Security benefits and only your spouse covered by a workplace plan: Pub. 590-A Appendix B is not applied.</li>
+        <li>Schedule 8812 Part II-B (three or more children) is not computed.</li>
+        <li>Kiddie tax (Form 8615).</li>
+        <li>28% rate gain (collectibles and section 1202 gain).</li>
+        <li>Excess Social Security tax withheld by two or more employers.</li>
+        <li>Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero.</li>
+        <li>2021 recovery rebate: dependents are counted without an SSN or ATIN check (dependents without an SSN or ATIN do not qualify).</li>
+        <li>Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed, so those credits are not given.</li>
+        <li>Head of household with a nonresident spouse: a child entered only under Other Dependents does not make you unmarried; enter an EIC child in its own field.</li>
+        <li>Dependent care credit: self-employment earned income is not reduced by the deductible part of self-employment tax (Form 2441), so the credit can be too high when that income is below the expense limit.</li>
+        <li>Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.</li>
+        <li>IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.</li>
+    </ul>
+</div>
+
 <form method="POST" action="/calculate">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
@@ -104,7 +134,7 @@
             <div><label>Last Name</label><input type="text" name="p_last" required></div>
         </div>
         <div class="form-row">
-            <div><label><input type="checkbox" name="p_65" value="1"> Born before January 2, 1960 (65 or older)</label></div>
+            <div><label><input type="checkbox" name="p_65" value="1"> 65 or older at year end (born before January 2 of the tax year minus 64)</label></div>
             <div><label><input type="checkbox" name="p_blind" value="1"> Legally blind</label></div>
         </div>
 
@@ -168,6 +198,28 @@
             <div><label>Reservist Travel &gt;100mi (Form 2106)</label><input type="text" name="p_reservist_travel" placeholder="0"></div>
         </div>
 
+        <div class="section-header">
+            <h3>Age, Coverage and Status</h3>
+        </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+        </div>
+        <div class="form-row-3">
+            <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
+            <div><label>Workplace Retirement Plan</label><select name="p_plan"><option value="">Automatic (yes only if Active Duty is ticked)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
+            <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="p_savings" placeholder="0"></div>
+        </div>
+        <div class="form-row">
+            <div><label>Taxpayer ID Type</label><select name="p_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
+            <div><label>US Tax Residency</label><select name="p_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
+        </div>
+        <div><label>State of Legal Domicile (if different from residence)</label><input type="text" name="p_domicile" maxlength="2" placeholder="Two letters"></div>
+        <div class="form-row">
+            <div><label>Qualified Tips (2025)</label><input type="text" name="p_tips" placeholder="0"></div>
+            <div><label>Qualified Overtime Premium (2025)</label><input type="text" name="p_overtime" placeholder="0"></div>
+        </div>
+
     </div>
 
     <div class="card spouse-section section-anchor" id="spouse_section">
@@ -178,7 +230,7 @@
             <div><label>Last Name</label><input type="text" name="s_last"></div>
         </div>
         <div class="form-row">
-            <div><label><input type="checkbox" name="s_65" value="1"> Born before January 2, 1960 (65 or older)</label></div>
+            <div><label><input type="checkbox" name="s_65" value="1"> 65 or older at year end (born before January 2 of the tax year minus 64)</label></div>
             <div><label><input type="checkbox" name="s_blind" value="1"> Legally blind</label></div>
         </div>
 
@@ -224,6 +276,28 @@
             <div><label>Reservist Travel &gt;100mi (Form 2106)</label><input type="text" name="s_reservist_travel" placeholder="0"></div>
         </div>
 
+        <div class="section-header">
+            <h3>Age, Coverage and Status</h3>
+        </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="s_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+        </div>
+        <div class="form-row-3">
+            <div><label>Age at Year End</label><input type="number" name="s_age" min="0" max="130"></div>
+            <div><label>Workplace Retirement Plan</label><select name="s_plan"><option value="">Automatic (yes only if Active Duty is ticked)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
+            <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="s_savings" placeholder="0"></div>
+        </div>
+        <div class="form-row">
+            <div><label>Taxpayer ID Type</label><select name="s_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
+            <div><label>US Tax Residency</label><select name="s_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
+        </div>
+        <div><label>State of Legal Domicile (if different from residence)</label><input type="text" name="s_domicile" maxlength="2" placeholder="Two letters"></div>
+        <div class="form-row">
+            <div><label>Qualified Tips (2025)</label><input type="text" name="s_tips" placeholder="0"></div>
+            <div><label>Qualified Overtime Premium (2025)</label><input type="text" name="s_overtime" placeholder="0"></div>
+        </div>
+
     </div>
 
     <div class="card section-anchor" id="other-income">
@@ -245,6 +319,7 @@
         <div class="form-row">
             <div><label>HSA Contributions</label><input type="text" name="adj_hsa" placeholder="0"></div>
             <div><label>IRA Contributions</label><input type="text" name="adj_ira" placeholder="0"></div>
+            <div><label>Spouse IRA Contributions (joint returns only)</label><input type="text" name="adj_spouse_ira" placeholder="0"></div>
         </div>
         <div class="form-row">
             <div><label>SE Tax Deduction</label><input type="text" name="adj_se_tax" placeholder="0"><p class="field-hint">Auto-calculated from 1099-NEC income when present; this manual value applies only without NEC income.</p></div>
@@ -266,6 +341,28 @@
             <div><label>Charitable (Cash)</label><input type="text" name="item_charitable_cash" placeholder="0"></div>
             <div><label>Charitable (Non-Cash)</label><input type="text" name="item_charitable_noncash" placeholder="0"></div>
         </div>
+    </div>
+
+    <div class="card section-anchor" id="situations">
+        <h2>Filing Situations</h2>
+        <div><label><input type="checkbox" name="nra_spouse" value="1"> My spouse is a nonresident alien</label></div>
+        <div><label><input type="checkbox" name="nra_election" value="1"> We elect to treat that spouse as a resident (IRC 6013(g) or (h), joint return)</label></div>
+        <div><label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state (married filing separately, or head of household with a nonresident spouse): the amounts entered are already what state law, and IRC 879 for a nonresident spouse, put on this return</label></div>
+        <div><label><input type="checkbox" name="spouse_itemizes" value="1"> Married filing separately: my spouse itemizes</label></div>
+        <div><label><input type="checkbox" name="spouse_plan" value="1"> Married filing separately: my spouse has a workplace retirement plan</label></div>
+        <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately, or head of household with a nonresident spouse: we lived apart all year</label></div>
+        <div><label><input type="checkbox" name="lived_apart_6" value="1"> Head of household with a nonresident spouse: the spouse did not live in my home at any time in the last 6 months of the year</label></div>
+        <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label><p class="field-hint">Joint return with the earned income credit: neither spouse can be claimed as a dependent (Pub. 596). Leave this unticked there; if it is ticked, a return without a child gets no earned income credit.</p></div>
+        <div><label><input type="checkbox" name="dependency_not_claimed" value="1"> ...but nobody actually claims me (education and saver's credits and student loan interest)</label></div>
+        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
+        <div><label>EIC children not counted in Qualifying Children under Dependents (age 17 or 18 for 2022-2025, age 18 for 2021; full-time students 19-23; or permanently disabled at any age). If you can claim one as a dependent, also count them in Other Dependents</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
+        <div class="form-row-3">
+            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
+            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
+            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021"></div>
+        </div>
+        <div><label>Qualified Car Loan Interest (2025)</label><input type="text" name="car_loan_interest" placeholder="0"></div>
     </div>
 
     <div class="card section-anchor" id="dependents">

@@ -246,7 +246,7 @@ def test_zero_estimated_payments_backward_compatible() -> None:
     run = CalculationEngine(FED, inp).run()
     assert run.output.estimated_tax_payments == Decimal("0.00")
     assert run.output.total_payments == Decimal("12000.00")
-    assert run.output.refund_or_owed == Decimal("5768")
+    assert run.output.refund_or_owed == Decimal("5765")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -276,12 +276,12 @@ def test_map_return_run_basic() -> None:
     assert pkt.form_1040.line_1a == Decimal("85000.00")
     assert pkt.form_1040.line_9 == Decimal("85000.00")
     assert pkt.form_1040.line_11 == Decimal("85000.00")
-    assert pkt.form_1040.line_13 == Decimal("29200")
+    assert pkt.form_1040.line_12 == Decimal("29200")
     assert pkt.form_1040.line_15 == Decimal("55800")
-    assert pkt.form_1040.line_16 == Decimal("6232")
+    assert pkt.form_1040.line_16 == Decimal("6235")
     assert pkt.form_1040.line_25d == Decimal("12000.00")
     assert pkt.form_1040.line_33 == Decimal("12000.00")
-    assert pkt.form_1040.line_34 == Decimal("5768")
+    assert pkt.form_1040.line_34 == Decimal("5765")
     assert pkt.form_1040.line_37 == Decimal("0")
 
 

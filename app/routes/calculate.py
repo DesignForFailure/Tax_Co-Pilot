@@ -12,6 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.engine.calculator import CalculationEngine
 from app.engine.rule_loader import RulePack
+from app.engine.scenario_checks import result_notices
 from app.engine.whatif import WhatIfEngine
 from app.models.domain import ReturnRun
 from app.route_helpers.csrf import get_csrf_token, verify_csrf
@@ -84,10 +85,15 @@ def dashboard(request: Request) -> Response:
         return locked_response
 
     csrf = get_csrf_token(request)
+    run = load_latest_run()
     response = _templates(request).TemplateResponse(
         request,
         "pages/dashboard.html",
-        {"run": load_latest_run(), "is_latest": True},
+        {
+            "run": run,
+            "is_latest": True,
+            "notices": result_notices(run.input_snapshot) if run else [],
+        },
     )
     response.set_cookie("csrf", csrf, httponly=True, samesite="strict")
     return response
@@ -222,6 +228,7 @@ async def whatif_submit(request: Request) -> Response:
             context["comparison"] = engine.compare_combat_pay_election(inputs)
         else:
             context["comparison"] = engine.compare_filing_status(inputs)
+        context["notices"] = result_notices(inputs)
         context["selected_year"] = inputs.tax_year
     except ValueError as exc:
         context["error"] = public_value_error(exc)

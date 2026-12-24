@@ -51,6 +51,10 @@ class WhatIfEngine:
             base.other_income != Decimal("0")
             or base.estimated_tax_payments != Decimal("0")
             or base.qualifying_children != 0
+            or base.eic_only_children != 0
+            or base.car_loan_interest != Decimal("0")
+            or (base.advance_child_tax_credit or Decimal("0")) != 0
+            or (base.economic_impact_payment_3 or Decimal("0")) != 0
             or shared_adjustments
             or shared_itemized
         )
@@ -73,6 +77,7 @@ class WhatIfEngine:
         for tp in base.taxpayers:
             mfs_inp = deepcopy(base)
             mfs_inp.filing_status = FilingStatus.MFS
+            mfs_inp.nonresident_spouse_election = False
             mfs_inp.taxpayers = [deepcopy(tp)]
             mfs_run = CalculationEngine(self.fed, mfs_inp).run()
             total_tax += mfs_run.output.federal_tax

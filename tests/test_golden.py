@@ -48,8 +48,8 @@ def test_single_w2_mfj() -> None:
     Wages: $85,000. Withheld: $12,000.
     Standard deduction (MFJ 2024): $29,200
     Taxable income: $55,800
-    Tax: 10% on $23,200 = $2,320 + 12% on $32,600 = $3,912 → $6,232
-    Refund: $12,000 - $6,232 = $5,768
+    Tax: 10% on $23,200 = $2,320 + 12% on $32,600 = $3,912 = $6,232; Tax Table: $6,235
+    Refund: $12,000 - $6,235 = $5,765
     """
     inputs = TaxReturnInput(
         tax_year=2024,
@@ -75,9 +75,9 @@ def test_single_w2_mfj() -> None:
     assert run.output.agi == Decimal("85000.00")
     assert run.output.standard_deduction == Decimal("29200")
     assert run.output.taxable_income == Decimal("55800")
-    assert run.output.federal_tax == Decimal("6232")
+    assert run.output.federal_tax == Decimal("6235")
     assert run.output.total_withholding == Decimal("12000.00")
-    assert run.output.refund_or_owed == Decimal("5768")
+    assert run.output.refund_or_owed == Decimal("5765")
     assert len(run.trace) > 0
 
 
@@ -85,7 +85,7 @@ def test_single_filing() -> None:
     """Single filing, $50k wages.
 
     Standard deduction: $14,600. Taxable: $35,400.
-    Tax: 10% on $11,600 = $1,160 + 12% on $23,800 = $2,856 → $4,016
+    Tax: 10% on $11,600 = $1,160 + 12% on $23,800 = $2,856 = $4,016; Tax Table: $4,019
     """
     inputs = TaxReturnInput(
         tax_year=2024,
@@ -108,15 +108,15 @@ def test_single_filing() -> None:
     run = CalculationEngine(FED, inputs).run()
 
     assert run.output.taxable_income == Decimal("35400")
-    assert run.output.federal_tax == Decimal("4016")
-    assert run.output.refund_or_owed == Decimal("1984")
+    assert run.output.federal_tax == Decimal("4019")
+    assert run.output.refund_or_owed == Decimal("1981")
 
 
 def test_with_capital_gains() -> None:
     """W-2 + crypto gain. Wages $85k + $700 net gain. MFJ.
 
     Gross: $85,700. Taxable: $56,500.
-    Tax: 10% on $23,200 = $2,320 + 12% on $33,300 = $3,996 → $6,316
+    Tax: 10% on $23,200 = $2,320 + 12% on $33,300 = $3,996 = $6,316; Tax Table: $6,319
     """
     inputs = TaxReturnInput(
         tax_year=2024,
@@ -147,7 +147,7 @@ def test_with_capital_gains() -> None:
 
     assert run.output.gross_income == Decimal("85700.00")
     assert run.output.taxable_income == Decimal("56500")
-    assert run.output.federal_tax == Decimal("6316")
+    assert run.output.federal_tax == Decimal("6319")
 
 
 def test_zero_income() -> None:
@@ -259,12 +259,54 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.credits.eic.phase_in_rate",
         "fed.2024.credits.eic.phase_out_start",
         "fed.2024.credits.eic.phase_out_rate",
-        "fed.2024.credits.eic.phase_in_amount",
-        "fed.2024.credits.eic.phase_out_amount",
         "fed.2024.credits.eic.tentative",
         "fed.2024.credits.eic.investment_income",
         "fed.2024.credits.eic.eligible",
         "fed.2024.credits.eic.final",
+        # Added with the Tax Table / EIC Table and filing-situation rules.
+        "fed.2024.gross_income.ss_mfs_flag",
+        "fed.2024.gross_income.ss_base_effective",
+        "fed.2024.gross_income.ss_upper_effective",
+        "fed.2024.adjustments.sli_lower",
+        "fed.2024.adjustments.sli_upper",
+        "fed.2024.adjustments.sli_eligible",
+        "fed.2024.adjustments.sli_magi",
+        "fed.2024.adjustments.sli_ratio",
+        "fed.2024.adjustments.ira_magi",
+        "fed.2024.adjustments.ira_cov_lower",
+        "fed.2024.adjustments.ira_cov_upper",
+        "fed.2024.adjustments.ira_sp_lower",
+        "fed.2024.adjustments.ira_sp_upper",
+        "fed.2024.adjustments.ira_sp_rule",
+        "fed.2024.adjustments.ira_compensation",
+        "fed.2024.adjustments.ira_primary_only",
+        "fed.2024.adjustments.ira_primary_units",
+        "fed.2024.adjustments.ira_primary",
+        "fed.2024.adjustments.ira_spouse_only",
+        "fed.2024.adjustments.ira_spouse_units",
+        "fed.2024.adjustments.ira_spouse",
+        "fed.2024.deductions.dependent_floor",
+        "fed.2024.deductions.dependent_addon",
+        "fed.2024.credits.eic.earned_amount",
+        "fed.2024.credits.eic.phase_out_base",
+        "fed.2024.credits.eic.investment_test",
+        "fed.2024.credits.eic.status_eligible",
+        "fed.2024.credits.saver.limit_50",
+        "fed.2024.credits.saver.limit_20",
+        "fed.2024.credits.saver.limit_10",
+        "fed.2024.credits.saver.rate",
+        "fed.2024.credits.saver.final",
+        "fed.2024.credits.care.eligible",
+        "fed.2024.adjustments.ira_cov_lower_status",
+        "fed.2024.adjustments.ira_cov_lower_single",
+        "fed.2024.adjustments.ira_cov_upper_status",
+        "fed.2024.adjustments.ira_cov_upper_single",
+        "fed.2024.adjustments.ira_sp_rule_status",
+        "fed.2024.credits.eic.earned_income_elected_first",
+        "fed.2024.credits.eic.earned_income_elected_second",
+        "fed.2024.credits.eic.tentative_first",
+        "fed.2024.credits.eic.tentative_second",
+        "fed.2024.credits.care.status_ok",
         "fed.2024.credits.edu.phaseout_lower",
         "fed.2024.credits.edu.phaseout_upper",
         "fed.2024.credits.edu.eligible",
@@ -294,8 +336,6 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.adjustments.military_moving",
         "fed.2024.adjustments.reservist_travel",
         "fed.2024.credits.eic.earned_income_elected",
-        "fed.2024.credits.eic.phase_in_elected",
-        "fed.2024.credits.eic.phase_out_elected",
         "fed.2024.credits.eic.tentative_elected",
         "fed.2024.deductions.additional_rate",
         "fed.2024.deductions.additional_standard",
@@ -361,7 +401,7 @@ def test_immutable_run_has_snapshot_and_metadata() -> None:
     run = CalculationEngine(FED, inputs).run()
 
     assert run.input_snapshot.taxpayers[0].w2s[0].wages == Decimal("75000")
-    assert run.rule_pack_version == "1.14.0"
+    assert run.rule_pack_version == "2.0.0"
     assert len(run.rule_pack_checksum) == 64  # SHA-256 hex
 
 

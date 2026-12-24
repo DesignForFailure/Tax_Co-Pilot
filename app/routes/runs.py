@@ -10,6 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
+from app.engine.scenario_checks import result_notices
 from app.route_helpers.csrf import get_csrf_token, verify_csrf
 from app.route_helpers.db_state import load_run_from_row, locked_database_response
 from app.route_helpers.form_parsing import MAX_NOTES, form_str
@@ -128,10 +129,11 @@ def view_run(request: Request, run_id: str) -> Response:
     if not run_data:
         return HTMLResponse("Run not found", status_code=404)
 
+    run = load_run_from_row(run_data)
     return _templates(request).TemplateResponse(
         request,
         "pages/dashboard.html",
-        {"run": load_run_from_row(run_data), "is_latest": False},
+        {"run": run, "is_latest": False, "notices": result_notices(run.input_snapshot)},
     )
 
 

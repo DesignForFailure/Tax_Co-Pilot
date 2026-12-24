@@ -79,6 +79,20 @@
         </div>
     </div>
 
+    <div class="notice">
+        <h2>2021: Check These by Hand</h2>
+        <ul>
+            <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
+            <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
+        </ul>
+        <p>The Calculate page lists everything else that is not calculated.</p>
+    </div>
+
+    <div class="card">
+        <label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state: the amounts entered for each spouse are already what belongs on a separate return</label>
+        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
+    </div>
+
     <div class="card section-anchor" id="whatif-primary">
         <h2>Primary Taxpayer</h2>
         <div class="form-row">
@@ -86,8 +100,15 @@
             <div><label>Last Name</label><input type="text" name="p_last" required></div>
         </div>
         <div class="form-row">
-            <div><label><input type="checkbox" name="p_65" value="1"> Born before January 2, 1960 (65 or older)</label></div>
+            <div><label><input type="checkbox" name="p_65" value="1"> 65 or older at year end (born before January 2 of the tax year minus 64)</label></div>
             <div><label><input type="checkbox" name="p_blind" value="1"> Legally blind</label></div>
+        </div>
+        <div class="form-row">
+            <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
+        </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
 
         <div class="section-header">
@@ -159,8 +180,15 @@
             <div><label>Last Name</label><input type="text" name="s_last"></div>
         </div>
         <div class="form-row">
-            <div><label><input type="checkbox" name="s_65" value="1"> Born before January 2, 1960 (65 or older)</label></div>
+            <div><label><input type="checkbox" name="s_65" value="1"> 65 or older at year end (born before January 2 of the tax year minus 64)</label></div>
             <div><label><input type="checkbox" name="s_blind" value="1"> Legally blind</label></div>
+        </div>
+        <div class="form-row">
+            <div><label>Age at Year End</label><input type="number" name="s_age" min="0" max="130"></div>
+        </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="s_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
 
         <div class="section-header">
@@ -272,6 +300,12 @@
         <div class="form-row">
             <div><label>Lifetime Learning Expenses (per return)</label><input type="text" name="llc_expenses" placeholder="0"></div>
         </div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> Our main home was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty</label></div>
+        <div class="form-row-3">
+            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
+            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
+            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021; 0 if none"></div>
+        </div>
     </div>
 
     <div class="card section-anchor" id="whatif-payments">
@@ -295,6 +329,11 @@
             <p class="text-dim text-sm">Review the headline outputs first, then inspect the per-field diff table.</p>
         </div>
     </div>
+    {% for notice in notices %}
+    <div class="notice">
+        <p>{{ notice }}</p>
+    </div>
+    {% endfor %}
     <div class="summary-grid">
         <div class="summary-item">
             <div class="label">{{ comparison.scenario_a.scenario_name|upper }} — Federal Tax</div>

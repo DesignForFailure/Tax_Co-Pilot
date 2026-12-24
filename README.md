@@ -208,7 +208,7 @@ Tax Co-Pilot is **stable** (1.0.x). The application compatibility promise descri
 
 ### Current Scope
 
-- Tax years 2023, 2024, and 2025 with federal 1040-style calculations
+- Tax years 2021 through 2025 with federal 1040-style calculations
 - W-2 (incl. Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B, 1099-NEC, and SSA-1099 income support
 - Preferential LTCG/qualified-dividend rates, self-employment tax, Social Security taxability, and capital-loss carryover
 - Credits and surtaxes: EITC (with the combat pay election), CTC + refundable ACTC + ODC, education credits, dependent care, NIIT, Additional Medicare Tax (Form 8959 incl. Part IV withholding), age-65+/blind deductions, military provisions
@@ -291,6 +291,7 @@ Tax_Co-Pilot/
 │   │   ├── __init__.py
 │   │   ├── calculator.py
 │   │   ├── rule_loader.py
+│   │   ├── scenario_checks.py
 │   │   └── whatif.py
 │   ├── log.py
 │   ├── models/
@@ -404,6 +405,12 @@ Tax_Co-Pilot/
 ├── ROADMAP.md
 ├── rule_packs/
 │   ├── federal/
+│   │   ├── 2021/
+│   │   │   ├── federal_2021_manifest.yaml
+│   │   │   └── federal_2021_rules.yaml
+│   │   ├── 2022/
+│   │   │   ├── federal_2022_manifest.yaml
+│   │   │   └── federal_2022_rules.yaml
 │   │   ├── 2023/
 │   │   │   ├── federal_2023_manifest.yaml
 │   │   │   └── federal_2023_rules.yaml
@@ -487,12 +494,14 @@ Tax_Co-Pilot/
 ├── run.bat
 ├── run.sh
 ├── scripts/
+│   ├── crosscheck_tax_tables.py
 │   ├── gen_legal_packages.py
 │   └── validate_rule_pack.py
 ├── SECURITY.md
 └── tests/
     ├── __init__.py
     ├── conftest.py
+    ├── irs_table_values.py
     ├── test_additional_medicare.py
     ├── test_additional_standard_deduction.py
     ├── test_ai_prompt.py
@@ -504,6 +513,7 @@ Tax_Co-Pilot/
     ├── test_constants_editor.py
     ├── test_data_mgmt.py
     ├── test_deep_review_fixes.py
+    ├── test_crosscheck_script.py
     ├── test_dependent_care.py
     ├── test_edge_cases.py
     ├── test_education_credits.py
@@ -523,6 +533,8 @@ Tax_Co-Pilot/
     ├── test_hash_versioning.py
     ├── test_itemized_credits.py
     ├── test_legal_notice.py
+    ├── test_historical_federal.py
+    ├── test_independent_check.py
     ├── test_logging.py
     ├── test_ltcg_rates.py
     ├── test_matrix_lookup.py

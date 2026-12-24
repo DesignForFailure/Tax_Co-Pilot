@@ -34,6 +34,7 @@ from app.models.domain import (
     EducationExpenseData,
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -54,6 +55,8 @@ def _run(
     llc: str = "0",
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
+        community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         llc_expenses=Decimal(llc),
@@ -63,6 +66,7 @@ def _run(
         ],
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",
@@ -109,11 +113,11 @@ def test_aotc_multiple_students_stack() -> None:
 
 
 def test_aotc_nonrefundable_part_reduces_tax() -> None:
-    """Single, $50k, $4k expenses: tax 4,016 − 1,500 nonrefundable = 2,516;
-    the $1,000 refundable part then reduces the balance due to 1,516."""
+    """Single, $50k, $4k expenses: Tax Table tax 4,019 − 1,500 nonrefundable = 2,519;
+    the $1,000 refundable part then reduces the balance due to 1,519."""
     e, run = _run(FED_2024, FilingStatus.SINGLE, "50000", ["4000"])
-    assert e.resolved["fed.2024.tax.after_credits"] == Decimal("2516")
-    assert run.output.refund_or_owed == Decimal("-1516")
+    assert e.resolved["fed.2024.tax.after_credits"] == Decimal("2519")
+    assert run.output.refund_or_owed == Decimal("-1519")
 
 
 def test_refundable_aotc_pays_out_with_zero_tax() -> None:
@@ -122,7 +126,7 @@ def test_refundable_aotc_pays_out_with_zero_tax() -> None:
     assert e.resolved["fed.2024.tax.after_credits"] == Decimal("0")
     assert e.resolved["fed.2024.credits.edu.aotc_refundable"] == Decimal("1000")
     # Refund = 1,000 refundable AOTC + 612 childless EIC at this income.
-    assert run.output.refund_or_owed == Decimal("1612")
+    assert run.output.refund_or_owed == Decimal("1614")
 
 
 def test_llc_twenty_percent_capped_at_10k() -> None:
@@ -191,7 +195,7 @@ def test_no_education_inputs_changes_nothing() -> None:
     e, run = _run(FED_2024, FilingStatus.SINGLE, "85000")
     assert e.resolved["fed.2024.credits.edu.aotc"] == Decimal("0")
     assert e.resolved["fed.2024.credits.edu.llc"] == Decimal("0")
-    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("10541")
+    assert e.resolved["fed.2024.tax.total_before_credits"] == Decimal("10547")
 
 
 @pytest.mark.parametrize("pack", [FED_2023, FED_2025])

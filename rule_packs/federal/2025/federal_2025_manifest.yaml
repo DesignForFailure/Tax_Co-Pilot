@@ -15,6 +15,24 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-version: "1.14.0"
+version: "2.0.0"
 tax_year: 2025
 jurisdiction: "federal"
+# Source reference for each parameter group in the rules file.
+sources:
+  brackets: "Rev. Proc. 2024-40 section 2.01 Tables 1-4; Form 1040 instructions (2025) Tax Computation Worksheet (PDF page 80): https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf; https://www.irs.gov/pub/irs-drop/rp-2024-40.pdf"
+  tax_table: "https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf Tax Table, PDF pages 68-79; IRC 3(a); all 2,062 rows equal the rate schedule at the row midpoint"
+  standard_deduction: "Rev. Proc. 2024-40 section 2.15 Standard Deduction (including dependent and aged or blind amounts) as modified by Rev. Proc. 2025-32 section 3; P.L. 119-21 section 70102 (standard deduction), 70103 (senior), 70104 (child tax credit), 70120 (SALT); Publication 501 (2025): https://www.irs.gov/pub/irs-prior/p501--2025.pdf"
+  capital_gains: "Rev. Proc. 2024-40 section 2.03 Maximum Capital Gains Rate; IRC 1(h), 1211(b); Schedule D instructions (2025)"
+  eitc: "Rev. Proc. 2024-40 section 2.06 Earned Income Credit; EIC Table, PDF pages 49-60: https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf; Publication 596 (2025)"
+  child_tax_credit: "IRC 24; Schedule 8812 (2025) and instructions: https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf"
+  dependent_care: "IRC 21; Form 2441 instructions (2025): https://www.irs.gov/pub/irs-prior/i2441--2025.pdf"
+  education: "IRC 25A, 221; Form 8863 instructions (2025); Rev. Proc. 2024-40 section 2.30 Interest on Education Loans; Publication 970 (2025)"
+  retirement: "IRS Notice 2024-80 (IRA phaseouts, saver's credit limits): https://www.irs.gov/pub/irs-drop/n-24-80.pdf; Publication 590-A (2025); Form 8880"
+  hsa: "Rev. Proc. 2024-25"
+  social_security: "IRC 86; Publication 915 (2025)"
+  itemized: "IRC 163, 164(b)(6), 170, 213; Schedule A instructions (2025): https://www.irs.gov/pub/irs-prior/i1040sca--2025.pdf"
+  surtaxes: "IRC 1411 and Form 8960 instructions (2025); IRC 3101(b)(2) and Form 8959 instructions (2025)"
+  self_employment: "IRC 1401-1402; Schedule SE (2025) Social Security wage base"
+  military: "IRC 112, 217(g), 62(a)(2)(E); Publication 3 (2025): https://www.irs.gov/pub/irs-prior/p3--2025.pdf"
+  schedule_1a: "P.L. 119-21 sections 70103 (senior), 70201 (tips), 70202 (overtime), 70203 (car loan interest); Schedule 1-A (2025): https://www.irs.gov/pub/irs-prior/f1040s1a--2025.pdf"

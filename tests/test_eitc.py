@@ -36,6 +36,7 @@ from app.models.domain import (
     Form1099INTData,
     Form1099NECData,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -57,11 +58,14 @@ def _run(
     interest: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
+        community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         qualifying_children=children,
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",
@@ -86,16 +90,14 @@ def _run(
 def test_single_one_child_phase_in_reaches_max() -> None:
     """Single, 1 child, $15k wages: 15,000 × 34% caps at the $4,213 max."""
     e, run = _run(FED_2024, FilingStatus.SINGLE, "15000", children=1)
-    assert e.resolved["fed.2024.credits.eic.phase_in_amount"] == Decimal("4213")
     assert e.resolved["fed.2024.credits.eic.final"] == Decimal("4213")
     assert run.output.earned_income_credit == Decimal("4213")
 
 
 def test_single_one_child_partial_phase_in() -> None:
-    """Single, 1 child, $10k wages: still phasing in — 10,000 × 34% = 3,400."""
+    """Single, 1 child, $10k wages: still phasing in. EIC Table row $10,000-10,050."""
     e, _ = _run(FED_2024, FilingStatus.SINGLE, "10000", children=1)
-    assert e.resolved["fed.2024.credits.eic.phase_in_amount"] == Decimal("3400.00")
-    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("3400")
+    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("3409")
 
 
 def test_mfj_two_children_receives_max() -> None:
@@ -113,16 +115,14 @@ def test_single_no_children_above_phaseout() -> None:
 def test_phaseout_math_exact() -> None:
     """Single, 1 child, $30k: 4,213 − (30,000 − 22,720) × 15.98% → 3,050."""
     e, _ = _run(FED_2024, FilingStatus.SINGLE, "30000", children=1)
-    assert e.resolved["fed.2024.credits.eic.phase_out_amount"] == Decimal("1163.34")
-    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("3050")
+    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("3046")
 
 
 def test_phaseout_uses_greater_of_agi_or_earned_income() -> None:
     """$20k wages + $11k interest: phaseout runs on AGI 31,000, not 20,000."""
     e, run = _run(FED_2024, FilingStatus.SINGLE, "20000", children=1, interest="11000")
     assert run.output.agi == Decimal("31000.00")
-    assert e.resolved["fed.2024.credits.eic.phase_out_amount"] == Decimal("1323.14")
-    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("2890")
+    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("2886")
 
 
 def test_investment_income_over_limit_disqualifies() -> None:
@@ -184,9 +184,9 @@ def test_form_mapper_line_27_and_consistency() -> None:
 
 
 def test_no_children_small_credit_works() -> None:
-    """Single, 0 children, $8k wages: 8,000 × 7.65% = 612 (under the 632 max)."""
+    """Single, 0 children, $8k wages: EIC Table row $8,000-8,050 gives 614 (under the 632 max)."""
     e, _ = _run(FED_2024, FilingStatus.SINGLE, "8000", children=0)
-    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("612")
+    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("614")
 
 
 def test_high_earner_gets_nothing_regardless_of_children() -> None:

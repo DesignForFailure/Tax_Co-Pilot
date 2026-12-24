@@ -37,6 +37,7 @@ from app.engine.whatif import WhatIfEngine
 from app.models.domain import (
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -60,11 +61,13 @@ def _input(
     travel: str = "0",
 ) -> TaxReturnInput:
     return TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=year,
         filing_status=filing_status,
         qualifying_children=children,
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",
@@ -154,17 +157,17 @@ def test_moving_and_reservist_expenses_reduce_agi() -> None:
 def test_election_taken_when_it_raises_the_credit() -> None:
     """$4k wages + $8k combat pay, 1 child: 34% of $12k beats 34% of $4k."""
     e, run = _run(_input(2024, "4000", children=1, combat="8000"))
-    assert e.resolved["fed.2024.credits.eic.tentative"] == Decimal("1360")
-    assert e.resolved["fed.2024.credits.eic.tentative_elected"] == Decimal("4080")
-    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("4080")
-    assert run.output.earned_income_credit == Decimal("4080")
+    assert e.resolved["fed.2024.credits.eic.tentative"] == Decimal("1369")
+    assert e.resolved["fed.2024.credits.eic.tentative_elected"] == Decimal("4089")
+    assert e.resolved["fed.2024.credits.eic.final"] == Decimal("4089")
+    assert run.output.earned_income_credit == Decimal("4089")
 
 
 def test_election_skipped_when_it_lowers_the_credit() -> None:
     """$18k wages + $20k combat pay: electing lands in the phaseout, base wins."""
     e, _ = _run(_input(2024, "18000", children=1, combat="20000"))
     assert e.resolved["fed.2024.credits.eic.tentative"] == Decimal("4213")
-    assert e.resolved["fed.2024.credits.eic.tentative_elected"] == Decimal("1771")
+    assert e.resolved["fed.2024.credits.eic.tentative_elected"] == Decimal("1767")
     assert e.resolved["fed.2024.credits.eic.final"] == Decimal("4213")
 
 
@@ -195,8 +198,8 @@ def test_whatif_election_recommends_electing_when_beneficial() -> None:
     assert comp.scenario_b.scenario_name == "no election"
     assert comp.recommendation == "elect combat pay"
     assert comp.savings == Decimal("2720")
-    assert comp.diffs[0]["a"] == "4080"
-    assert comp.diffs[0]["b"] == "1360"
+    assert comp.diffs[0]["a"] == "4089"
+    assert comp.diffs[0]["b"] == "1369"
 
 
 def test_whatif_election_never_recommends_a_worse_outcome() -> None:
@@ -253,3 +256,29 @@ def test_form_rejects_out_of_range_combat_months() -> None:
     )
     with pytest.raises(ValueError, match="0 to 12"):
         parse_tax_input_from_form(fd, [2023, 2024, 2025])
+
+
+@pytest.mark.parametrize("year", [2021, 2022])
+def test_combat_pay_election_and_exclusion_2021_2022(year: int) -> None:
+    """IRC 32(c)(2)(B)(vi): electing combat pay raises earned income for the EIC."""
+    pack = RulePack.load(Path(f"rule_packs/federal/{year}"))
+    soldier = Taxpayer(
+        age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
+        role=TaxpayerRole.PRIMARY,
+        is_active_duty_military=True,
+        w2s=[W2Data(wages=Decimal("3000"))],
+        nontaxable_combat_pay=Decimal("6000"),
+    )
+    inputs = TaxReturnInput(
+        qualifying_child_of_another=False,
+        tax_year=year,
+        filing_status=FilingStatus.SINGLE,
+        taxpayers=[soldier],
+        qualifying_children=1,
+        advance_child_tax_credit=Decimal("0"),
+        economic_impact_payment_3=Decimal("0"),
+    )
+    run = CalculationEngine(pack, inputs).run()
+    # Excluded pay stays out of income; electing it gives 34% of $9,000's row.
+    assert run.output.gross_income == 3000
+    assert run.output.earned_income_credit == Decimal("3069")

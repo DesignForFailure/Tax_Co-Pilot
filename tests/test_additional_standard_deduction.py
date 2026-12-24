@@ -94,12 +94,12 @@ def _run(inp: TaxReturnInput) -> tuple[CalculationEngine, ReturnRun]:
 
 
 def test_single_65_gets_one_addition() -> None:
-    """Single 65+: $14,600 + $1,950 = $16,550 → taxable $43,450 → tax $4,982."""
+    """Single 65+: $14,600 + $1,950 = $16,550 → taxable $43,450 → tax $4,985."""
     e, run = _run(_input(2024, "60000", p65=True))
     assert e.resolved["fed.2024.deductions.additional_standard"] == Decimal("1950")
     assert e.resolved["fed.2024.deductions.standard_total"] == Decimal("16550")
     assert e.resolved["fed.2024.taxable_income"] == Decimal("43450")
-    assert e.resolved["fed.2024.tax.brackets"] == Decimal("4982")
+    assert e.resolved["fed.2024.tax.brackets"] == Decimal("4985")
     assert run.output.standard_deduction == Decimal("16550")
 
 
