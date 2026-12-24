@@ -83,13 +83,14 @@
         <h2>2021: Check These by Hand</h2>
         <ul>
             <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
-            <li>2021 earned income credit without a child: a specified student (at least half-time for 5 months) must be at least age 24, unless a former foster or homeless youth. Student status is not asked, so the credit can be wrongly given at 19 to 23.</li>
+            <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
         </ul>
         <p>The Calculate page lists everything else that is not calculated.</p>
     </div>
 
     <div class="card">
         <label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state: the amounts entered for each spouse are already what belongs on a separate return</label>
+        <div><label>Could you be a qualifying child of another person (for example a parent you lived with), whether or not anyone claims you? Needed for the earned income credit; on a joint return it does not apply</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
     </div>
 
     <div class="card section-anchor" id="whatif-primary">
@@ -104,6 +105,10 @@
         </div>
         <div class="form-row">
             <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
+        </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
 
         <div class="section-header">
@@ -180,6 +185,10 @@
         </div>
         <div class="form-row">
             <div><label>Age at Year End</label><input type="number" name="s_age" min="0" max="130"></div>
+        </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="s_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
 
         <div class="section-header">

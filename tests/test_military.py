@@ -37,6 +37,7 @@ from app.engine.whatif import WhatIfEngine
 from app.models.domain import (
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -60,11 +61,13 @@ def _input(
     travel: str = "0",
 ) -> TaxReturnInput:
     return TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=year,
         filing_status=filing_status,
         qualifying_children=children,
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",
@@ -260,12 +263,14 @@ def test_combat_pay_election_and_exclusion_2021_2022(year: int) -> None:
     """IRC 32(c)(2)(B)(vi): electing combat pay raises earned income for the EIC."""
     pack = RulePack.load(Path(f"rule_packs/federal/{year}"))
     soldier = Taxpayer(
+        age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
         role=TaxpayerRole.PRIMARY,
         is_active_duty_military=True,
         w2s=[W2Data(wages=Decimal("3000"))],
         nontaxable_combat_pay=Decimal("6000"),
     )
     inputs = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=year,
         filing_status=FilingStatus.SINGLE,
         taxpayers=[soldier],

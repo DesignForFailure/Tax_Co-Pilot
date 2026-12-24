@@ -70,3 +70,4 @@
 - [2026-12-24] rule_packs/federal/2021-2025, app/{models/domain,engine/scenario_checks,route_helpers/form_parsing}.py, calculate template, tests: unclaimed dependents keep education and saver's credits; spouse IRA refused on non-joint returns.
 - [2026-12-24] rule_packs/federal/2021-2025, domain, scenario checks, form, tests: EIC for claimable filers with a child follows Pub. 596 Rule 10; student loan interest barred only when claimed.
 - [2026-12-24] rule_packs/federal/2021-2025, app/engine/scenario_checks.py, tests: joint-return-only items are denied to a married head of household who is not unmarried under IRC 7703(b).
+- [2026-12-24] rule_packs/federal/2021-2025, domain, scenario checks, form parser, calculate/what-if/forms templates, tests: EIC qualifying-child bar, blank-age and student questions, last-6-months test, TIN requirement, form line numbers.

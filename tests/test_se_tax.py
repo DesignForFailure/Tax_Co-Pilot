@@ -36,6 +36,7 @@ from app.models.domain import (
     FilingStatus,
     Form1099NECData,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -55,6 +56,7 @@ def _run(
     manual_deduction: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=pack.tax_year,
         filing_status=FilingStatus.SINGLE,
         adjustments=(
@@ -64,6 +66,7 @@ def _run(
         ),
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",

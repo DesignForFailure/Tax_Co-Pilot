@@ -54,10 +54,10 @@
         <li>Dependent care benefits (W-2 box 10) have no field.</li>
         <li>Alternative minimum tax.</li>
         <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
-        <li>2021 earned income credit without a child: a specified student (at least half-time for 5 months) must be at least age 24, unless a former foster or homeless youth. Student status is not asked, so the credit can be wrongly given at 19 to 23.</li>
-        <li>If you can be claimed as a dependent, you cannot claim dependents. Child credits are still calculated: enter no dependents.</li>
+        <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
+        <li>If you can be claimed as a dependent, you cannot claim dependents. Child credits are still calculated: enter no dependents, but count a child who qualifies you for the earned income credit in the EIC-children field.</li>
         <li>Self-employment tax: the Social Security wage base uses W-2 Box 1 for the whole household, not boxes 3 and 7 for each person, and the $400 floor is also tested on the household total.</li>
-        <li>Refundable American opportunity credit: the under-24 test (Form 8863 line 7) is not asked.</li>
+        <li>Refundable American opportunity credit: the under-24 test (Form 8863 line 7) is applied only when you mark that you can be claimed but nobody claims you, and then to every such filer under 24 not filing jointly, even one the test would not bar. Other filers under 24 are not tested.</li>
         <li>Dependent's standard deduction: 1099-NEC income is not reduced by the deductible part of self-employment tax.</li>
         <li>Taxable Social Security: the worksheet does not subtract military moving or reservist travel expenses.</li>
         <li>IRA deduction, married filing separately with Social Security benefits and only your spouse covered by a workplace plan: Pub. 590-A Appendix B is not applied.</li>
@@ -65,6 +65,10 @@
         <li>Kiddie tax (Form 8615).</li>
         <li>28% rate gain (collectibles and section 1202 gain).</li>
         <li>Excess Social Security tax withheld by two or more employers.</li>
+        <li>Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero.</li>
+        <li>2021 recovery rebate: dependents are counted without an SSN or ATIN check (dependents without an SSN or ATIN do not qualify).</li>
+        <li>Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed, so those credits are not given.</li>
+        <li>Head of household with a nonresident spouse: a child entered only under Other Dependents does not make you unmarried; enter an EIC child in its own field.</li>
     </ul>
 </div>
 
@@ -194,9 +198,13 @@
         <div class="section-header">
             <h3>Age, Coverage and Status</h3>
         </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+        </div>
         <div class="form-row-3">
             <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
-            <div><label>Workplace Retirement Plan</label><select name="p_plan"><option value="">Automatic (yes if active duty)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
+            <div><label>Workplace Retirement Plan</label><select name="p_plan"><option value="">Automatic (yes only if Active Duty is ticked)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
             <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="p_savings" placeholder="0"></div>
         </div>
         <div class="form-row">
@@ -268,9 +276,13 @@
         <div class="section-header">
             <h3>Age, Coverage and Status</h3>
         </div>
+        <div class="form-row">
+            <div><label><input type="checkbox" name="s_active" value="1"> Active duty military</label></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+        </div>
         <div class="form-row-3">
             <div><label>Age at Year End</label><input type="number" name="s_age" min="0" max="130"></div>
-            <div><label>Workplace Retirement Plan</label><select name="s_plan"><option value="">Automatic (yes if active duty)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
+            <div><label>Workplace Retirement Plan</label><select name="s_plan"><option value="">Automatic (yes only if Active Duty is ticked)</option><option value="yes">Covered</option><option value="no">Not covered</option></select></div>
             <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="s_savings" placeholder="0"></div>
         </div>
         <div class="form-row">
@@ -336,11 +348,12 @@
         <div><label><input type="checkbox" name="spouse_itemizes" value="1"> Married filing separately: my spouse itemizes</label></div>
         <div><label><input type="checkbox" name="spouse_plan" value="1"> Married filing separately: my spouse has a workplace retirement plan</label></div>
         <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately, or head of household with a nonresident spouse: we lived apart all year</label></div>
+        <div><label><input type="checkbox" name="lived_apart_6" value="1"> Head of household with a nonresident spouse: the spouse did not live in my home at any time in the last 6 months of the year</label></div>
         <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label></div>
         <div><label><input type="checkbox" name="dependency_not_claimed" value="1"> ...but nobody actually claims me (education and saver's credits and student loan interest)</label></div>
-        <div><label>If someone can claim you and you have a child: are you that person's qualifying child? (earned income credit)</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No (only a qualifying relative, or not their qualifying child)</option><option value="yes">Yes</option></select></div>
+        <div><label>Could you be a qualifying child of another person (for example a parent you lived with), whether or not anyone claims you? Needed for the earned income credit; on a joint return it does not apply</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
         <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
-        <div><label>EIC children not counted in Qualifying Children under Dependents (full-time students 19-23, or permanently disabled). If you can claim one as a dependent, also count them in Other Dependents</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
+        <div><label>EIC children not counted in Qualifying Children under Dependents (age 17 or 18 for 2022-2025, age 18 for 2021; full-time students 19-23; or permanently disabled at any age). If you can claim one as a dependent, also count them in Other Dependents</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
         <div class="form-row-3">
             <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
             <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>

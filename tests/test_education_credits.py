@@ -34,6 +34,7 @@ from app.models.domain import (
     EducationExpenseData,
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -54,6 +55,7 @@ def _run(
     llc: str = "0",
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
@@ -64,6 +66,7 @@ def _run(
         ],
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",

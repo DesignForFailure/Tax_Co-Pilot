@@ -77,6 +77,7 @@ class WhatIfEngine:
         for tp in base.taxpayers:
             mfs_inp = deepcopy(base)
             mfs_inp.filing_status = FilingStatus.MFS
+            mfs_inp.nonresident_spouse_election = False
             mfs_inp.taxpayers = [deepcopy(tp)]
             mfs_run = CalculationEngine(self.fed, mfs_inp).run()
             total_tax += mfs_run.output.federal_tax

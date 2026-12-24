@@ -960,7 +960,7 @@ rules:
 
   - id: "fed.2025.standard_deduction"
     description: "Standard deduction for 2025 (OBBBA-enhanced)"
-    form_line: "1040 Line 13"
+    form_line: "Standard deduction amount (1040 instructions)"
     type: "lookup"
     table: "constants.standard_deduction"
     key: { ref: "input.filing_status" }
@@ -1626,8 +1626,9 @@ rules:
     description: "Child tax credit base amount ($2,200 per qualifying child, P.L. 119-21); the return needs an SSN"
     form_line: "Form 8812 Line 5"
     type: "formula"
-    expression: "children * credit * ssn"
+    expression: "(children * credit * ssn) * tin"
     inputs:
+      tin: { ref: "input.flag.all_tin" }
       children: { ref: "input.qualifying_children" }
       credit: { literal: "2200" }
       ssn: { ref: "input.flag.any_ssn" }
@@ -1669,8 +1670,9 @@ rules:
     description: "Credit for other dependents: $500 per dependent who is not a CTC qualifying child (IRC 24(h)(4); never refundable)"
     form_line: "Form 8812 Line 7"
     type: "formula"
-    expression: "dependents * credit"
+    expression: "(dependents * credit) * tin"
     inputs:
+      tin: { ref: "input.flag.all_tin" }
       dependents: { ref: "input.other_dependents" }
       credit: { literal: "500" }
     rounding: "ROUND_HALF_UP"
@@ -2178,8 +2180,9 @@ rules:
     description: "MAGI phaseout ratio (Form 8863 lines 2-6; AGI used as MAGI — foreign exclusions unmodeled)"
     form_line: "Form 8863 Line 6"
     type: "formula"
-    expression: "min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried"
+    expression: "(min(max((upper - agi) / (upper - lower), 0), one) * eligible * (one - dep) * unmarried) * tin"
     inputs:
+      tin: { ref: "input.flag.all_tin" }
       unmarried: { ref: "input.flag.unmarried_ok" }
       upper: { ref: "fed.2025.credits.edu.phaseout_upper" }
       lower: { ref: "fed.2025.credits.edu.phaseout_lower" }
@@ -2468,7 +2471,7 @@ rules:
   # Additional Medicare Tax (M27, Form 8959; M29 wired W-2 Box 5/6 in,
   # including Part IV surtax withholding). RRTA compensation unmodeled.
   - id: "fed.2025.addl_medicare.threshold"
-    description: "Additional Medicare Tax threshold (IRC 3101(b)(2): $200k single/HoH, $250k MFJ/QSS, $125k MFS; statutory, not indexed)"
+    description: "Additional Medicare Tax threshold (IRC 3101(b)(2): $200k single/HoH, $250,000 MFJ; $200,000 others, including QSS, $125k MFS; statutory, not indexed)"
     form_line: "Form 8959"
     type: "lookup"
     table: "constants.additional_medicare_threshold"

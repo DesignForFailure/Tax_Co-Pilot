@@ -24,6 +24,7 @@ from app.models.domain import (
     Form1099SSAData,
     ItemizedDeductionData,
     ResidencyStatus,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -48,9 +49,22 @@ def make(
     **fields: Any,
 ) -> TaxReturnInput:
     w2s = [W2Data(wages=Decimal(wages))] if Decimal(wages) else []
-    people = [Taxpayer(role=TaxpayerRole.PRIMARY, **{"w2s": w2s, **(primary or {})})]
+    # Adults who are not students unless a test says otherwise.
+    adult: dict[str, Any] = {"age_at_year_end": 40, "student_status": StudentStatus.NOT_A_STUDENT}
+
+    def age_default(extra: dict[str, Any] | None) -> dict[str, Any]:
+        return {**adult, "age_at_year_end": 70} if (extra or {}).get("is_65_or_older") else adult
+
+    people = [
+        Taxpayer(
+            role=TaxpayerRole.PRIMARY, **{**age_default(primary), "w2s": w2s, **(primary or {})}
+        )
+    ]
     if status == "mfj" or spouse is not None:
-        people.append(Taxpayer(role=TaxpayerRole.SPOUSE, **(spouse or {})))
+        people.append(
+            Taxpayer(role=TaxpayerRole.SPOUSE, **{**age_default(spouse), **(spouse or {})})
+        )
+    fields.setdefault("qualifying_child_of_another", False)
     if status == "mfs":
         fields.setdefault("state_of_residence", "GA")
     if year == 2021:

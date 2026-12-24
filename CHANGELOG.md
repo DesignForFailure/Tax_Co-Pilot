@@ -43,6 +43,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The what-if page lacked the inputs a 2021 return requires.
 - Spouse IRA contributions were deducted on returns that are not joint; they are now refused.
 - A married head of household with a nonresident spouse received deductions and credits that need a joint return (tips, overtime, senior, student loan interest, education).
+- The earned income credit was given to a filer who is a qualifying child of another taxpayer unless the claimable box was also ticked. The question is now asked of every filer whose return would get the credit.
+- A blank age counted as under no limit or as under 24 in several places; it is now asked where it decides the refundable American opportunity credit, the childless earned income credit, the saver's credit or the IRA limit.
+- The saver's credit was given under age 18 and to full-time students.
+- The 2021 childless earned income credit was given to students under 24.
+- A married head of household whose nonresident spouse was gone only for the last 6 months was refused the earned income, dependent care and other credits.
+- The child tax credit and education credits were given to a filer with no SSN or ITIN.
+- The web form could not record active duty military status, and an age of 65 or more was ignored unless the 65 box was ticked.
+- Answers that contradict each other (for example care expenses with no qualifying person) were dropped silently; they are now refused.
+- The standard deduction was mapped to Form 1040 line 13 (the qualified business income deduction); the form view now uses the line numbers printed for 2021 and 2025.
 - A filer who can be claimed as a dependent but is not claimed had no education credit, saver's credit or student loan interest deduction.
 - A claimable filer with a child lost the earned income credit even when not another taxpayer's qualifying child; the form now asks.
 - The capital loss carryover was reduced even when the loss saved no tax.

@@ -33,7 +33,6 @@ class Form1040Lines(BaseModel):
 
     # Deductions
     line_12: Decimal = Decimal("0")   # Applied deduction (standard or itemized)
-    line_13: Decimal = Decimal("0")   # Standard deduction or itemized deductions
     line_13b: Decimal = Decimal("0")  # Schedule 1-A additional deductions (2025)
     line_15: Decimal = Decimal("0")   # Taxable income
 

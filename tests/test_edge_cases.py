@@ -40,6 +40,7 @@ from app.models.domain import (
     Form1099INTData,
     Form1099SSAData,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -101,6 +102,7 @@ def reference_tax(taxable: Decimal, status: str) -> Decimal:
 
 def _taxpayer(wages: str) -> Taxpayer:
     return Taxpayer(
+        age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
         role=TaxpayerRole.PRIMARY,
         first_name="Edge",
         last_name="Case",
@@ -117,6 +119,7 @@ def _simple(
     wages: str, fs: FilingStatus = FilingStatus.SINGLE, year: int = 2024
 ) -> tuple[CalculationEngine, ReturnRun]:
     return _run(TaxReturnInput(
+            qualifying_child_of_another=False,
             tax_year=year,
             filing_status=fs,
             taxpayers=[_taxpayer(wages)],
@@ -167,6 +170,7 @@ def _with_ltcg(
         )
     )
     return _run(TaxReturnInput(
+            qualifying_child_of_another=False,
             tax_year=2024,
             filing_status=fs,
             taxpayers=[tp],
@@ -199,6 +203,7 @@ def test_ctc_phaseout_starts_strictly_above_threshold() -> None:
     """AGI exactly $200k: zero units; $200,001: one $50 unit (ROUND_UP)."""
     e, _ = _run(
         TaxReturnInput(
+            qualifying_child_of_another=False,
             community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
@@ -209,6 +214,7 @@ def test_ctc_phaseout_starts_strictly_above_threshold() -> None:
     assert e.resolved["fed.2024.credits.ctc.phaseout"] == Decimal("0")
     e, _ = _run(
         TaxReturnInput(
+            qualifying_child_of_another=False,
             community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
@@ -223,6 +229,7 @@ def test_eic_reaches_zero_at_completion_point() -> None:
     """Single, 1 child: EIC positive just below $49,084 and zero at it."""
     e, _ = _run(
         TaxReturnInput(
+            qualifying_child_of_another=False,
             community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
@@ -233,6 +240,7 @@ def test_eic_reaches_zero_at_completion_point() -> None:
     assert e.resolved["fed.2024.credits.eic.final"] > 0
     e, _ = _run(
         TaxReturnInput(
+            qualifying_child_of_another=False,
             community_income_allocated=True,
             tax_year=2024,
             filing_status=FilingStatus.SINGLE,
@@ -257,7 +265,7 @@ def test_niit_zero_at_threshold_with_investment_income() -> None:
     """Wages $190k + $10k interest = MAGI exactly $200k → NIIT $0."""
     tp = _taxpayer("190000")
     tp.form_1099_ints.append(Form1099INTData(payer_name="Bank", interest_income=Decimal("10000")))
-    e, _ = _run(TaxReturnInput(tax_year=2024, filing_status=FilingStatus.SINGLE, taxpayers=[tp]))
+    e, _ = _run(TaxReturnInput(qualifying_child_of_another=False, tax_year=2024, filing_status=FilingStatus.SINGLE, taxpayers=[tp]))
     assert e.resolved["fed.2024.niit.final"] == Decimal("0")
 
 
@@ -271,7 +279,7 @@ def _with_ss(other_income: str, benefits: str) -> tuple[CalculationEngine, Retur
             Form1099INTData(payer_name="Bank", interest_income=Decimal(other_income))
         )
     tp.form_1099_ssas.append(Form1099SSAData(total_benefits=Decimal(benefits)))
-    return _run(TaxReturnInput(tax_year=2024, filing_status=FilingStatus.SINGLE, taxpayers=[tp]))
+    return _run(TaxReturnInput(qualifying_child_of_another=False, tax_year=2024, filing_status=FilingStatus.SINGLE, taxpayers=[tp]))
 
 
 def test_ss_untaxed_at_provisional_exactly_25k() -> None:
@@ -308,6 +316,7 @@ def _with_loss(
         )
     )
     return _run(TaxReturnInput(
+            qualifying_child_of_another=False,
             tax_year=2024,
             filing_status=fs,
             taxpayers=[tp],

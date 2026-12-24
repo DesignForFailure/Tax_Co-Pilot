@@ -20,6 +20,7 @@ from app.models.domain import (
     Form1099NECData,
     ItemizedDeductionData,
     ResidencyStatus,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -609,8 +610,11 @@ def _situation_fields(fd: FormData, prefix: str) -> dict[str, Any]:
     if age and not (age.isdigit() and int(age) <= 130):
         raise ValueError("Age at year end must be a whole number from 0 to 130")
     plan = str(fd.get(f"{prefix}_plan", "") or "")
+    student = str(fd.get(f"{prefix}_student", "") or "")
     return {
         "age_at_year_end": int(age) if age else None,
+        "student_status": StudentStatus(student) if student else None,
+        "is_active_duty_military": str(fd.get(f"{prefix}_active", "")) == "1",
         "covered_by_retirement_plan": {"yes": True, "no": False}.get(plan),
         "retirement_savings_contributions": form_money(fd, f"{prefix}_savings"),
         "qualified_tips": form_money(fd, f"{prefix}_tips"),
@@ -679,6 +683,8 @@ def taxpayer_has_form_data(taxpayer: Taxpayer) -> bool:
         or taxpayer.is_65_or_older
         or taxpayer.is_blind
         or taxpayer.age_at_year_end is not None
+        or taxpayer.student_status is not None
+        or taxpayer.is_active_duty_military
         or taxpayer.covered_by_retirement_plan is not None
         or taxpayer.retirement_savings_contributions != 0
         or taxpayer.qualified_tips != 0
@@ -789,6 +795,7 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         spouse_itemizes=str(fd.get("spouse_itemizes", "")) == "1",
         spouse_covered_by_retirement_plan=str(fd.get("spouse_plan", "")) == "1",
         lived_apart_all_year=str(fd.get("lived_apart", "")) == "1",
+        lived_apart_last_6_months=str(fd.get("lived_apart_6", "")) == "1",
         can_be_claimed_as_dependent=str(fd.get("claimed_dependent", "")) == "1",
         dependency_not_claimed=str(fd.get("dependency_not_claimed", "")) == "1",
         qualifying_child_of_another={"yes": True, "no": False}.get(

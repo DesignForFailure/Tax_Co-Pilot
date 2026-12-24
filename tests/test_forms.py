@@ -276,7 +276,7 @@ def test_map_return_run_basic() -> None:
     assert pkt.form_1040.line_1a == Decimal("85000.00")
     assert pkt.form_1040.line_9 == Decimal("85000.00")
     assert pkt.form_1040.line_11 == Decimal("85000.00")
-    assert pkt.form_1040.line_13 == Decimal("29200")
+    assert pkt.form_1040.line_12 == Decimal("29200")
     assert pkt.form_1040.line_15 == Decimal("55800")
     assert pkt.form_1040.line_16 == Decimal("6235")
     assert pkt.form_1040.line_25d == Decimal("12000.00")

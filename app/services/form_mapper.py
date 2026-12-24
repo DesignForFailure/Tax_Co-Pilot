@@ -23,7 +23,6 @@ _FORM_LINE_MAP: dict[str, tuple[str, str]] = {
     "1040 Line 7": ("form_1040", "line_7"),
     "1040 Line 9": ("form_1040", "line_9"),
     "1040 Line 11": ("form_1040", "line_11"),
-    "1040 Line 13": ("form_1040", "line_13"),
     "1040 Line 13b": ("form_1040", "line_13b"),
     "1040 Line 15": ("form_1040", "line_15"),
     "1040 Line 16": ("form_1040", "line_16"),

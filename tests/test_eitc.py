@@ -36,6 +36,7 @@ from app.models.domain import (
     Form1099INTData,
     Form1099NECData,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -57,12 +58,14 @@ def _run(
     interest: str | None = None,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         community_income_allocated=True,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         qualifying_children=children,
         taxpayers=[
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.PRIMARY,
                 first_name="Golden",
                 last_name="Vector",

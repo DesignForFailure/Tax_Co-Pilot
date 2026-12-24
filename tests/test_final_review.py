@@ -1,0 +1,395 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Regressions from the final review of the 2021-2025 federal packs.
+
+Expected figures are worked from the statute, form or instructions named above
+each test. All household data is synthetic.
+"""
+
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from starlette.datastructures import FormData
+
+from app.engine.calculator import CalculationEngine
+from app.engine.scenario_checks import UnsupportedScenarioError
+from app.models.domain import (
+    AdjustmentsData,
+    EducationExpenseData,
+    StudentStatus,
+    TinType,
+    W2Data,
+)
+from app.route_helpers.form_parsing import parse_tax_input_from_form
+from app.services.form_mapper import map_return_run
+from tests.test_historical_federal import PACKS, YEARS, make, values
+
+PAGES = Path("app/templates/pages")
+
+
+def _pay(wages: int, **extra: Any) -> dict[str, Any]:
+    return {"w2s": [W2Data(wages=Decimal(wages))], **extra}
+
+
+def _form(**fields: str) -> Any:
+    base = {"tax_year": "2024", "filing_status": "single", "p_first": "A", "p_last": "B"}
+    return parse_tax_input_from_form(FormData({**base, **fields}), YEARS)
+
+
+def _eic(inputs: Any) -> Decimal:
+    return values(inputs)["credits.eic.final"]
+
+
+# 1. IRC 32(c)(1)(B): a qualifying child of another taxpayer gets no EIC, whether
+# or not anyone can claim them as a dependent.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("children", [0, 1])
+def test_qualifying_child_of_another_gets_no_eic(year: int, children: int) -> None:
+    age = 22 if children else 26
+    inputs = make(
+        year,
+        "single",
+        8000,
+        primary={"age_at_year_end": age},
+        eic_only_children=children,
+        qualifying_child_of_another=True,
+    )
+    assert _eic(inputs) == 0
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_qualifying_child_answer_counts_through_the_web_form(year: int) -> None:
+    fields = {"tax_year": str(year), "p_age": "22", "p_w2_0_wages": "12000", "eip3": "0"}
+    yes = _form(**fields, eic_only_children="1", qc_of_another="yes")
+    no = _form(**fields, eic_only_children="1", qc_of_another="no")
+    assert _eic(yes) == 0
+    assert _eic(no) > 3000
+
+
+@pytest.mark.parametrize("children", [0, 1])
+def test_unanswered_qualifying_child_question_is_asked(children: int) -> None:
+    inputs = make(
+        2024,
+        "single",
+        8000,
+        primary={"age_at_year_end": 30},
+        eic_only_children=children,
+        qualifying_child_of_another=None,
+    )
+    with pytest.raises(UnsupportedScenarioError, match="qualifying child of"):
+        values(inputs)
+
+
+# IRC 152(c)(1)(E) and Pub. 596: spouses who file jointly to claim the EIC are
+# nobody's qualifying child.
+@pytest.mark.parametrize("answer", [None, True, False])
+def test_joint_filers_are_not_barred_as_qualifying_children(answer: bool | None) -> None:
+    inputs = make(
+        2024,
+        "mfj",
+        12000,
+        primary={"age_at_year_end": 22},
+        spouse={"age_at_year_end": 22},
+        eic_only_children=1,
+        qualifying_child_of_another=answer,
+    )
+    assert _eic(inputs) > 3000
+
+
+@pytest.mark.parametrize("page", ["calculate", "whatif"])
+def test_both_pages_ask_the_qualifying_child_question(page: str) -> None:
+    text = (PAGES / f"{page}.html").read_text()
+    assert 'name="qc_of_another"' in text
+    assert "If someone can claim you and you have a child" not in text
+
+
+# 2. Form 8863 instructions, line 7: the refundable part is lost only by a filer
+# under 24 who is not filing jointly.
+def _aotc(year: int, status: str, age: int | None, **fields: Any) -> Any:
+    return make(
+        year,
+        status,
+        15000,
+        primary=_pay(15000, age_at_year_end=age),
+        can_be_claimed_as_dependent=True,
+        dependency_not_claimed=True,
+        education_students=[EducationExpenseData(qualified_expenses=Decimal(4000))],
+        **fields,
+    )
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_blank_age_is_asked_for_the_refundable_education_credit(year: int) -> None:
+    with pytest.raises(UnsupportedScenarioError, match="age at year end"):
+        values(_aotc(year, "single", None))
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_joint_return_keeps_the_refundable_education_credit(year: int) -> None:
+    got = values(_aotc(year, "mfj", 22, spouse={"age_at_year_end": 30}))
+    assert got["credits.edu.aotc_refundable"] == 1000
+
+
+# 3. The claimable filer's own EIC child goes in the EIC-children field.
+def test_gap_c_advice_keeps_the_eic_child() -> None:
+    notice = (PAGES / "calculate.html").read_text().split("Not Calculated")[1]
+    line = next(x for x in notice.splitlines() if "cannot claim dependents" in x)
+    assert "EIC-children field" in line
+
+
+# 4. IRC 25B(c): no saver's credit under age 18 or for a full-time student.
+def _saver(year: int, age: int | None, student: StudentStatus | None) -> Any:
+    primary = _pay(
+        20000, age_at_year_end=age, student_status=student, retirement_savings_contributions=2000
+    )
+    return make(year, "single", 20000, primary=primary)
+
+
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize(
+    ("age", "student"), [(16, StudentStatus.NOT_A_STUDENT), (20, StudentStatus.FULL_TIME)]
+)
+def test_savers_credit_barred_under_18_and_for_full_time_students(
+    year: int, age: int, student: StudentStatus
+) -> None:
+    assert values(_saver(year, age, student))["credits.saver.final"] == 0
+
+
+@pytest.mark.parametrize(
+    ("age", "student"), [(None, StudentStatus.NOT_A_STUDENT), (30, None)]
+)
+def test_savers_credit_asks_for_blank_age_or_student_status(
+    age: int | None, student: StudentStatus | None
+) -> None:
+    with pytest.raises(UnsupportedScenarioError, match="saver"):
+        values(_saver(2024, age, student))
+
+
+def test_savers_credit_for_an_eligible_adult() -> None:
+    got = values(_saver(2024, 30, StudentStatus.HALF_TIME))
+    assert got["credits.saver.final"] > 0
+
+
+# Pub. 596 (2021), Rule 11: a specified (half-time) student needs age 24.
+@pytest.mark.parametrize(
+    ("status", "allowed"),
+    [
+        (StudentStatus.NOT_A_STUDENT, True),
+        (StudentStatus.HALF_TIME, False),
+        (StudentStatus.FULL_TIME, False),
+    ],
+)
+def test_2021_childless_student_age_rule(status: StudentStatus, allowed: bool) -> None:
+    inputs = make(2021, "single", 8000, primary={"age_at_year_end": 20, "student_status": status})
+    assert (_eic(inputs) > 0) is allowed
+
+
+def test_2021_childless_young_filer_is_asked_about_study() -> None:
+    with pytest.raises(UnsupportedScenarioError, match="student"):
+        values(make(2021, "single", 8000, primary={"age_at_year_end": 20, "student_status": None}))
+
+
+@pytest.mark.parametrize("status", ["single", "hoh", "qss"])
+def test_blank_age_is_asked_for_any_childless_eic(status: str) -> None:
+    with pytest.raises(UnsupportedScenarioError, match="age at year end"):
+        values(make(2024, status, 8000, primary={"age_at_year_end": None}))
+
+
+def test_student_answer_is_read_from_the_form() -> None:
+    assert _form(p_student="full").taxpayers[0].student_status == StudentStatus.FULL_TIME
+    assert _form(p_student="").taxpayers[0].student_status is None
+    for page in ("calculate", "whatif"):
+        assert 'name="p_student"' in (PAGES / f"{page}.html").read_text()
+
+
+# 5. IRC 7703(b)(3) and 32(d)(2)(B): living apart for the last 6 months is enough.
+def _hoh(year: int, **fields: Any) -> Any:
+    fields.setdefault("qualifying_children", 1)
+    return make(
+        year,
+        "hoh",
+        25000,
+        primary=_pay(25000, age_at_year_end=30),
+        nonresident_alien_spouse=True,
+        state_of_residence="GA",
+        adjustments=AdjustmentsData(student_loan_interest=Decimal(2000)),
+        llc_expenses=Decimal(5000),
+        advance_child_tax_credit=Decimal(0),
+        **fields,
+    )
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_spouse_gone_for_the_last_six_months(year: int) -> None:
+    got = values(_hoh(year, lived_apart_last_6_months=True))
+    assert got["credits.eic.final"] > 0
+    assert got["adjustments.student_loan"] == 2000
+    assert got["credits.edu.llc"] > 0
+
+
+def test_last_six_months_is_read_from_the_form() -> None:
+    assert _form(lived_apart_6="1").lived_apart_last_6_months
+    assert 'name="lived_apart_6"' in (PAGES / "calculate.html").read_text()
+
+
+def test_separate_filer_social_security_still_needs_all_year() -> None:
+    got = values(
+        make(2024, "mfs", 30000, lived_apart_last_6_months=True, community_income_allocated=True)
+    )
+    assert got["adjustments.ira"] == 0
+    flags = CalculationEngine(
+        PACKS[2024],
+        make(2024, "mfs", 30000, lived_apart_last_6_months=True, community_income_allocated=True),
+    )
+    flags.run()
+    assert flags.resolved["input.flag.lived_apart"] == 0
+
+
+# IRC 7703(b)(1) needs a child; a dependent parent in care does not count.
+def test_married_head_of_household_needs_a_child_not_a_care_person() -> None:
+    got = values(
+        _hoh(
+            2024,
+            qualifying_children=0,
+            lived_apart_all_year=True,
+            dependent_care_qualifying_persons=1,
+        )
+    )
+    assert got["adjustments.student_loan"] == 0
+
+
+# 6. Pub. 596 Rule 8: children under 19 count for the EIC.
+def test_eic_children_label_names_teenagers() -> None:
+    text = (PAGES / "calculate.html").read_text()
+    label = text.split('name="eic_only_children"')[0][-700:]
+    assert "17 or 18" in label
+
+
+# 7. Schedule 8812 instructions: the filer (and spouse) need an SSN or ITIN.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "mfj"])
+def test_no_child_or_other_dependent_credit_without_a_tin(year: int, status: str) -> None:
+    extra: dict[str, Any] = {"spouse": {"tin_type": TinType.NONE}} if status == "mfj" else {}
+    primary = _pay(30000, age_at_year_end=30)
+    if status == "single":
+        primary["tin_type"] = TinType.NONE
+    got = values(
+        make(
+            year,
+            status,
+            30000,
+            primary=primary,
+            qualifying_children=1,
+            other_dependents=1,
+            **extra,
+        )
+    )
+    assert got["credits.ctc.final"] == 0
+    assert got["credits.actc.final"] == 0
+
+
+# 8. The under-24 test now exists for unclaimed dependents; the text says so.
+def test_gap_e_text_is_current() -> None:
+    for path in (PAGES / "calculate.html", Path("ROADMAP.md")):
+        text = path.read_text()
+        assert "no under-24 test" not in text
+        assert "is not asked" not in text.split("American opportunity")[1].split("\n")[0]
+
+
+# Notes: the 2021 rebate worksheet skips the dependent question on a joint return.
+def test_2021_rebate_on_a_claimable_joint_return() -> None:
+    got = values(make(2021, "mfj", 30000, can_be_claimed_as_dependent=True))
+    assert got["credits.rebate.final"] == 2800
+
+
+# Form 1040 line 13 is the QBI deduction, never the standard deduction.
+@pytest.mark.parametrize("year", YEARS)
+def test_standard_deduction_is_not_line_13(year: int) -> None:
+    run = CalculationEngine(PACKS[year], make(year, "single", 50000)).run()
+    assert not any(t.form_line == "1040 Line 13" for t in run.trace)
+    assert "line_13" not in map_return_run(run).form_1040.model_dump()
+    assert '"Standard deduction", packet' not in (PAGES / "forms_view.html").read_text()
+
+
+@pytest.mark.parametrize(
+    ("year", "labels"),
+    [(2021, ["1", "12c", "27a"]), (2024, ["1a", "12", "27"]), (2025, ["11a", "12e", "27a"])],
+)
+def test_form_view_uses_the_line_numbers_of_the_year(year: int, labels: list[str]) -> None:
+    from jinja2 import Environment, FileSystemLoader
+
+    packet = map_return_run(CalculationEngine(PACKS[year], make(year, "single", 50000)).run())
+    env = Environment(loader=FileSystemLoader("app/templates"), autoescape=True)
+    html = env.get_template("pages/forms_view.html").render(
+        packet=packet, run=None, request=SimpleNamespace(url=SimpleNamespace(path="/"))
+    )
+    for label in labels:
+        assert f"<strong>{label}</strong>" in html
+
+
+# Sweep: an answer is never ignored, and a blank that decides a figure is asked.
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"dependency_not_claimed": True}, "Someone can claim me"),
+        ({"dependent_care_expenses": Decimal(3000)}, "Qualifying Persons"),
+        ({"nonresident_spouse_election": True}, "joint return"),
+        ({"qualifying_children_under_6": 1}, "Children Under 6"),
+    ],
+)
+def test_contradicting_answers_are_refused(fields: dict[str, Any], message: str) -> None:
+    with pytest.raises(UnsupportedScenarioError, match=message):
+        values(make(2024, "single", 50000, **fields))
+
+
+def test_age_65_counts_without_the_box() -> None:
+    by_age = values(make(2024, "single", 40000, primary=_pay(40000, age_at_year_end=70)))
+    by_box = values(make(2024, "single", 40000, primary=_pay(40000, is_65_or_older=True)))
+    assert by_age["taxable_income"] == by_box["taxable_income"]
+
+
+def test_65_box_with_a_young_age_is_refused() -> None:
+    primary = _pay(40000, age_at_year_end=40, is_65_or_older=True)
+    with pytest.raises(UnsupportedScenarioError, match="65"):
+        values(make(2024, "single", 40000, primary=primary))
+
+
+def test_blank_age_is_asked_when_it_limits_the_ira_deduction() -> None:
+    adjustments = AdjustmentsData(ira_contributions=Decimal(7500))
+    with pytest.raises(UnsupportedScenarioError, match="IRA"):
+        values(
+            make(
+                2024,
+                "single",
+                50000,
+                primary={"age_at_year_end": None},
+                adjustments=adjustments,
+            )
+        )
+    fifty = make(
+        2024, "single", 50000, primary=_pay(50000, age_at_year_end=55), adjustments=adjustments
+    )
+    assert values(fifty)["adjustments.ira"] == 7500
+
+
+@pytest.mark.parametrize("page", ["calculate", "whatif"])
+def test_active_duty_can_be_entered(page: str) -> None:
+    assert _form(p_active="1").taxpayers[0].is_active_duty_military
+    assert 'name="p_active"' in (PAGES / f"{page}.html").read_text()
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "married head of household living with",
+        "without an SSN or ATIN",
+        "separated spouse",
+        "foster or homeless youth",
+    ],
+)
+def test_remaining_limits_are_listed(item: str) -> None:
+    notice = (PAGES / "calculate.html").read_text().split("Not Calculated")[1].split("</ul>")[0]
+    assert item in notice
+    assert item in Path("ROADMAP.md").read_text().split("### M41")[1].split("## Phase")[0]

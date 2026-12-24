@@ -30,9 +30,11 @@ import pytest
 
 from app.engine.calculator import CalculationEngine
 from app.engine.rule_loader import RulePack
+from app.engine.scenario_checks import UnsupportedScenarioError
 from app.models.domain import (
     FilingStatus,
     ReturnRun,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -54,6 +56,7 @@ def _run(
 ) -> tuple[CalculationEngine, ReturnRun]:
     taxpayers = [
         Taxpayer(
+            age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
             role=TaxpayerRole.PRIMARY,
             first_name="Golden",
             last_name="Vector",
@@ -63,6 +66,7 @@ def _run(
     if spouse_wages is not None:
         taxpayers.append(
             Taxpayer(
+                age_at_year_end=40, student_status=StudentStatus.NOT_A_STUDENT,
                 role=TaxpayerRole.SPOUSE,
                 first_name="Spouse",
                 last_name="Vector",
@@ -74,6 +78,7 @@ def _run(
             )
         )
     inp = TaxReturnInput(
+        qualifying_child_of_another=False,
         tax_year=pack.tax_year,
         filing_status=filing_status,
         taxpayers=taxpayers,
@@ -149,9 +154,9 @@ def test_single_filer_not_limited_by_spouse_input() -> None:
     assert e.resolved["fed.2024.credits.care.final"] > Decimal("0")
 
 
-def test_zero_qualifying_persons_zero_credit() -> None:
-    e, _ = _run(FED_2024, FilingStatus.SINGLE, "30000", persons=0, expenses="3000")
-    assert e.resolved["fed.2024.credits.care.final"] == Decimal("0")
+def test_expenses_without_a_qualifying_person_are_refused() -> None:
+    with pytest.raises(UnsupportedScenarioError, match="Qualifying Persons"):
+        _run(FED_2024, FilingStatus.SINGLE, "30000", persons=0, expenses="3000")
 
 
 def test_three_persons_capped_at_6000() -> None:

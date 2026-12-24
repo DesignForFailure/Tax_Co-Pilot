@@ -13,6 +13,7 @@ from app.engine.rule_loader import RulePackError
 from app.models.domain import (
     FilingStatus,
     ResidencyStatus,
+    StudentStatus,
     Taxpayer,
     TaxpayerRole,
     TaxReturnInput,
@@ -78,6 +79,34 @@ def _check_community_property(inputs: TaxReturnInput) -> None:
     )
 
 
+def _check_contradictions(inputs: TaxReturnInput, year: int) -> None:
+    """Refuse answers that would otherwise be dropped without a word."""
+    if inputs.dependency_not_claimed and not inputs.can_be_claimed_as_dependent:
+        raise UnsupportedScenarioError(
+            "You marked that nobody claims you: also tick 'Someone can claim me as a "
+            "dependent', or clear that box"
+        )
+    if inputs.dependent_care_expenses > 0 and inputs.dependent_care_qualifying_persons == 0:
+        raise UnsupportedScenarioError(
+            "Dependent care expenses were entered: enter the number of Qualifying Persons "
+            "for Dependent Care (Form 2441)"
+        )
+    if inputs.nonresident_spouse_election and inputs.filing_status != FilingStatus.MFJ:
+        raise UnsupportedScenarioError(
+            "Unsupported: the IRC 6013(g) or (h) election needs a joint return"
+        )
+    if inputs.qualifying_children_under_6 > inputs.qualifying_children:
+        raise UnsupportedScenarioError(
+            "Children Under 6 is more than the Qualifying Children entered"
+        )
+    for tp in inputs.taxpayers:
+        # Born on January 1: 64 at year end and still counted as 65.
+        if tp.is_65_or_older and tp.age_at_year_end is not None and tp.age_at_year_end < 64:
+            raise UnsupportedScenarioError(
+                "The 65-or-older box is ticked but the age at year end is under 64"
+            )
+
+
 def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
     """Refuse, before calculating, situations that would produce a wrong number."""
     status = inputs.filing_status
@@ -109,6 +138,7 @@ def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
             )
 
     _check_community_property(inputs)
+    _check_contradictions(inputs, year)
 
     covered = any(
         _covered(tp.covered_by_retirement_plan, tp.is_active_duty_military)
@@ -150,22 +180,27 @@ def check_computed_scenario(
     inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
 ) -> None:
     """Refuse situations that can only be detected from computed amounts."""
-    credit = resolved.get(f"fed.{year}.credits.eic.final", Decimal("0"))
-    if credit > 0 and _childless_joint_age_unknown(inputs, year):
+    zero = Decimal("0")
+    credit = resolved.get(f"fed.{year}.credits.eic.final", zero)
+    if credit > 0 and _childless_age_unknown(inputs, year):
+        study = " and whether you were a student" if year == 2021 else ""
         raise UnsupportedScenarioError(
             "The earned income credit without a child depends on age: enter the age at "
-            "year end for you and your spouse (IRC 32(c)(1)(A))"
+            f"year end{study}, for you and on a joint return your spouse (IRC 32(c)(1)(A))"
         )
+    # On a joint return that claims the credit neither spouse is anyone's
+    # qualifying child (IRC 152(c)(1)(E), Pub. 596).
     if (
         credit > 0
-        and inputs.can_be_claimed_as_dependent
+        and inputs.filing_status != FilingStatus.MFJ
         and inputs.qualifying_child_of_another is None
-        and inputs.qualifying_children + inputs.eic_only_children > 0
     ):
         raise UnsupportedScenarioError(
             "The earned income credit depends on whether you are a qualifying child of "
-            "another taxpayer: answer that question (IRS Publication 596 Rule 10)"
+            "another taxpayer: answer that question (IRS Publication 596)"
         )
+    _check_savers_answers(inputs, year, resolved)
+    _check_blank_ages(inputs, year, resolved)
     if year == 2021:
         advance = inputs.advance_child_tax_credit or Decimal("0")
         allowed = resolved.get(f"fed.{year}.credits.ctc.after_phaseout", Decimal("0"))
@@ -176,24 +211,83 @@ def check_computed_scenario(
             )
 
 
-def _childless_joint_age_unknown(inputs: TaxReturnInput, year: int) -> bool:
-    """A childless joint return where only a blank age could meet the age test."""
-    if inputs.filing_status != FilingStatus.MFJ:
-        return False
+def _childless_age_unknown(inputs: TaxReturnInput, year: int) -> bool:
+    """A childless return where only an unanswered question could meet the age test."""
     if inputs.qualifying_children + inputs.eic_only_children > 0:
         return False
-    # 2021: at least 19 with no upper limit. Other years: 25 to 64.
-    low, high = (19, 130) if year == 2021 else (25, 64)
-    unknown = len(inputs.taxpayers) < 2
+    unknown = inputs.filing_status == FilingStatus.MFJ and len(inputs.taxpayers) < 2
     for tp in inputs.taxpayers:
-        if tp.is_65_or_older:
-            if year == 2021:
+        age = tp.age_at_year_end
+        if year == 2021:
+            # At least 19 with no upper limit; 24 for a specified student.
+            if tp.is_65_or_older:
                 return False
-        elif tp.age_at_year_end is None:
-            unknown = True
-        elif low <= tp.age_at_year_end <= high:
-            return False
+            if age is None:
+                unknown = True
+            elif age >= 24 or (age >= 19 and tp.student_status == StudentStatus.NOT_A_STUDENT):
+                return False
+            elif age >= 19 and tp.student_status is None:
+                unknown = True
+        elif not tp.is_65_or_older:
+            if age is None:
+                unknown = True
+            elif 25 <= age <= 64:
+                return False
     return unknown
+
+
+def _check_savers_answers(
+    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+) -> None:
+    if resolved.get(f"fed.{year}.credits.saver.final", Decimal("0")) <= 0:
+        return
+    for tp in inputs.taxpayers:
+        if tp.retirement_savings_contributions <= 0 or _savers_barred(tp):
+            continue
+        age_unknown = tp.age_at_year_end is None and not tp.is_65_or_older
+        if age_unknown or tp.student_status is None:
+            raise UnsupportedScenarioError(
+                "The saver's credit needs the age at year end and the student answer for "
+                "each person who contributed (IRC 25B(c))"
+            )
+
+
+def _savers_barred(tp: Taxpayer) -> bool:
+    under_18 = tp.age_at_year_end is not None and tp.age_at_year_end < 18
+    return under_18 or tp.student_status == StudentStatus.FULL_TIME
+
+
+def _check_blank_ages(
+    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+) -> None:
+    """Refuse where a blank age changes a credit or the IRA deduction."""
+    zero = Decimal("0")
+    if (
+        inputs.can_be_claimed_as_dependent
+        and inputs.dependency_not_claimed
+        and inputs.filing_status != FilingStatus.MFJ
+        and resolved.get(f"fed.{year}.credits.edu.aotc", zero) > 0
+        and any(
+            tp.age_at_year_end is None and not tp.is_65_or_older
+            for tp in inputs.taxpayers
+            if tp.role == TaxpayerRole.PRIMARY
+        )
+    ):
+        raise UnsupportedScenarioError(
+            "The refundable education credit depends on age: enter the age at year end "
+            "(Form 8863 line 7)"
+        )
+    paid_by_role = {
+        TaxpayerRole.PRIMARY: ("ira_primary", inputs.adjustments.ira_contributions),
+        TaxpayerRole.SPOUSE: ("ira_spouse", inputs.adjustments.spouse_ira_contributions),
+    }
+    for tp in inputs.taxpayers:
+        rule, paid = paid_by_role[tp.role]
+        allowed = resolved.get(f"fed.{year}.adjustments.{rule}", zero)
+        if tp.age_at_year_end is None and not tp.is_65_or_older and zero < allowed < paid:
+            raise UnsupportedScenarioError(
+                "The IRA limit is higher from age 50: enter the age at year end"
+            )
 
 
 def _covered(flag: bool | None, active_duty: bool) -> bool:
@@ -216,7 +310,17 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     childless_25_64 = any(
         not senior and (age is None or 25 <= age <= 64) for age, senior in ages
     )
-    childless_19_up = any(age is None or age >= 19 for age, _ in ages)
+    # 2021: 19, or 24 for a specified student (Pub. 596 (2021)).
+    childless_19_up = any(
+        tp.age_at_year_end is None
+        or tp.is_65_or_older
+        or tp.age_at_year_end >= 24
+        or (
+            tp.age_at_year_end >= 19
+            and tp.student_status in (None, StudentStatus.NOT_A_STUDENT)
+        )
+        for tp in inputs.taxpayers
+    ) or not inputs.taxpayers
 
     covered_p = any(
         _covered(tp.covered_by_retirement_plan, tp.is_active_duty_military) for tp in primary
@@ -239,10 +343,15 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         zero,
     )
 
-    savers = [tp.retirement_savings_contributions for tp in inputs.taxpayers]
+    savers = [
+        zero if _savers_barred(tp) else tp.retirement_savings_contributions
+        for tp in inputs.taxpayers
+    ]
     all_ssn = all(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
     any_ssn = not inputs.taxpayers or any(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
-    any_tin = not inputs.taxpayers or any(tp.tin_type != TinType.NONE for tp in inputs.taxpayers)
+    # Schedule 8812 and Form 8863: the filer, and a spouse on a joint return,
+    # need a taxpayer identification number.
+    all_tin = all(tp.tin_type != TinType.NONE for tp in inputs.taxpayers)
 
     # 2021 recovery rebate (IRC 6428B): $1,400 per person with an SSN, plus
     # dependents. On a joint return with an active service member, one SSN
@@ -252,27 +361,30 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     if mfj and military and ssn_count >= 1:
         ssn_count = len(inputs.taxpayers)
     dependents = inputs.qualifying_children + inputs.other_dependents
-    rebate_persons = 0 if inputs.can_be_claimed_as_dependent else ssn_count + dependents
+    # Rebate worksheet line 1: a joint return skips the dependent question.
+    no_rebate = inputs.can_be_claimed_as_dependent and not mfj
+    rebate_persons = 0 if no_rebate else ssn_count + dependents
 
     # IRC 32(d) and 21(e): a nonresident spouse does not make a head of household
     # unmarried for these credits unless they lived apart with a qualifying person.
     married_hoh = inputs.filing_status == FilingStatus.HOH and inputs.nonresident_alien_spouse
     eic_children = inputs.qualifying_children + inputs.eic_only_children
-    eic_married_ok = not married_hoh or (inputs.lived_apart_all_year and eic_children > 0)
+    # IRC 7703(b)(3), 32(d)(2)(B), 21(e)(4)(C): the last 6 months are enough.
+    apart = inputs.lived_apart_all_year or inputs.lived_apart_last_6_months
+    eic_married_ok = not married_hoh or (apart and eic_children > 0)
     care_married_ok = not married_hoh or (
-        inputs.lived_apart_all_year and inputs.dependent_care_qualifying_persons > 0
+        apart and inputs.dependent_care_qualifying_persons > 0
     )
-    # IRC 7703(b): such a person is unmarried for joint-return rules only if they
-    # lived apart and keep a home for a child.
-    unmarried_ok = not married_hoh or (
-        inputs.lived_apart_all_year
-        and eic_children + inputs.dependent_care_qualifying_persons > 0
-    )
+    # IRC 7703(b)(1): unmarried for joint-return rules only with a child at home.
+    unmarried_ok = not married_hoh or (apart and eic_children > 0)
     combat = [tp.nontaxable_combat_pay for tp in inputs.taxpayers]
     unclaimed = inputs.can_be_claimed_as_dependent and inputs.dependency_not_claimed
     claimed = inputs.can_be_claimed_as_dependent and not inputs.dependency_not_claimed
-    # Form 8863 line 7: a dependent under 24 gets no refundable part.
-    young = any((tp.age_at_year_end or 0) < 24 and not tp.is_65_or_older for tp in primary)
+    # Form 8863 line 7: under 24 and not filing jointly, no refundable part.
+    young = not mfj and any(
+        tp.age_at_year_end is not None and tp.age_at_year_end < 24 and not tp.is_65_or_older
+        for tp in primary
+    )
 
     return {
         "input.flag.eic_married_ok": _flag(eic_married_ok),
@@ -284,18 +396,18 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         "input.flag.spouse_itemizes": _flag(mfs and inputs.spouse_itemizes),
         "input.flag.dependent_filer": _flag(inputs.can_be_claimed_as_dependent),
         "input.flag.claimed_dependent": _flag(claimed),
-        # IRC 32(c)(1): without a child any dependent is barred; with one, only a
-        # qualifying child of another taxpayer.
+        # IRC 32(c)(1)(B): a qualifying child of another is barred, claimable or
+        # not (never on a joint return). Without a child, so is any dependent.
         "input.flag.eic_dependent_bar": _flag(
-            inputs.can_be_claimed_as_dependent
-            and (eic_children == 0 or inputs.qualifying_child_of_another is True)
+            (inputs.qualifying_child_of_another is True and not mfj)
+            or (inputs.can_be_claimed_as_dependent and eic_children == 0)
         ),
         "input.flag.aotc_refundable_ok": _flag(not (unclaimed and young)),
         "input.flag.lived_apart": _flag(mfs and inputs.lived_apart_all_year),
         "input.flag.us_home": _flag(inputs.us_main_home_over_half_year),
         "input.flag.all_ssn": _flag(all_ssn),
         "input.flag.any_ssn": _flag(any_ssn),
-        "input.flag.any_tin": _flag(any_tin),
+        "input.flag.all_tin": _flag(all_tin),
         "input.flag.childless_age_25_64": _flag(childless_25_64),
         "input.flag.childless_age_19_up": _flag(childless_19_up),
         "input.earned_income.total": earned,
