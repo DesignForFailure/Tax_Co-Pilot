@@ -2180,7 +2180,7 @@ rules:
       lower: { ref: "fed.2025.credits.edu.phaseout_lower" }
       agi: { ref: "fed.2025.agi.total" }
       one: { literal: "1" }
-      dep: { ref: "input.flag.dependent_filer" }
+      dep: { ref: "input.flag.claimed_dependent" }
       eligible: { ref: "fed.2025.credits.edu.eligible" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 3
@@ -2209,13 +2209,14 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.credits.edu.aotc_refundable"
-    description: "Refundable 40% of the AOTC (paid out even with zero tax)"
+    description: "Refundable 40% of the AOTC (paid out even with zero tax); none for an unclaimed dependent under 24 (Form 8863 line 7)"
     form_line: "1040 Line 29"
     type: "formula"
-    expression: "aotc * rate"
+    expression: "aotc * rate * allowed"
     inputs:
       aotc: { ref: "fed.2025.credits.edu.aotc" }
       rate: { literal: "0.40" }
+      allowed: { ref: "input.flag.aotc_refundable_ok" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -2301,7 +2302,7 @@ rules:
       second: { ref: "input.savers.second" }
       cap: { literal: "2000" }
       rate: { ref: "fed.2025.credits.saver.rate" }
-      dep: { ref: "input.flag.dependent_filer" }
+      dep: { ref: "input.flag.claimed_dependent" }
       one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0

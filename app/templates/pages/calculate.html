@@ -304,7 +304,7 @@
         <div class="form-row">
             <div><label>HSA Contributions</label><input type="text" name="adj_hsa" placeholder="0"></div>
             <div><label>IRA Contributions</label><input type="text" name="adj_ira" placeholder="0"></div>
-            <div><label>Spouse IRA Contributions</label><input type="text" name="adj_spouse_ira" placeholder="0"></div>
+            <div><label>Spouse IRA Contributions (joint returns only)</label><input type="text" name="adj_spouse_ira" placeholder="0"></div>
         </div>
         <div class="form-row">
             <div><label>SE Tax Deduction</label><input type="text" name="adj_se_tax" placeholder="0"><p class="field-hint">Auto-calculated from 1099-NEC income when present; this manual value applies only without NEC income.</p></div>
@@ -337,6 +337,7 @@
         <div><label><input type="checkbox" name="spouse_plan" value="1"> Married filing separately: my spouse has a workplace retirement plan</label></div>
         <div><label><input type="checkbox" name="lived_apart" value="1"> Married filing separately, or head of household with a nonresident spouse: we lived apart all year</label></div>
         <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label></div>
+        <div><label><input type="checkbox" name="dependency_not_claimed" value="1"> ...but nobody actually claims me (changes the education and saver's credits only)</label></div>
         <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
         <div><label>EIC children not counted in Qualifying Children under Dependents (full-time students 19-23, or permanently disabled). If you can claim one as a dependent, also count them in Other Dependents</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
         <div class="form-row-3">

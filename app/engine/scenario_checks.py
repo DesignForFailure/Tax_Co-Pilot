@@ -121,6 +121,12 @@ def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
             "benefits (IRS Publication 590-A Appendix B) is not computed"
         )
 
+    if inputs.adjustments.spouse_ira_contributions > 0 and status != FilingStatus.MFJ:
+        raise UnsupportedScenarioError(
+            "Unsupported: spouse IRA contributions are deducted only on a joint return "
+            "(IRS Publication 590-A); on any other status enter them on the spouse's return"
+        )
+
     if year == 2021:
         if inputs.economic_impact_payment_3 is None:
             raise UnsupportedScenarioError(
@@ -247,6 +253,10 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         inputs.lived_apart_all_year and inputs.dependent_care_qualifying_persons > 0
     )
     combat = [tp.nontaxable_combat_pay for tp in inputs.taxpayers]
+    unclaimed = inputs.can_be_claimed_as_dependent and inputs.dependency_not_claimed
+    claimed = inputs.can_be_claimed_as_dependent and not inputs.dependency_not_claimed
+    # Form 8863 line 7: a dependent under 24 gets no refundable part.
+    young = any((tp.age_at_year_end or 0) < 24 and not tp.is_65_or_older for tp in primary)
 
     return {
         "input.flag.eic_married_ok": _flag(eic_married_ok),
@@ -256,6 +266,8 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         "input.military.combat_pay_second": sum(combat[1:], zero),
         "input.flag.spouse_itemizes": _flag(mfs and inputs.spouse_itemizes),
         "input.flag.dependent_filer": _flag(inputs.can_be_claimed_as_dependent),
+        "input.flag.claimed_dependent": _flag(claimed),
+        "input.flag.aotc_refundable_ok": _flag(not (unclaimed and young)),
         "input.flag.lived_apart": _flag(mfs and inputs.lived_apart_all_year),
         "input.flag.us_home": _flag(inputs.us_main_home_over_half_year),
         "input.flag.all_ssn": _flag(all_ssn),

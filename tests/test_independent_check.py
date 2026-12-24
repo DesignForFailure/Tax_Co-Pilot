@@ -17,6 +17,7 @@ from app.engine.scenario_checks import UnsupportedScenarioError
 from app.engine.whatif import WhatIfEngine
 from app.models.domain import (
     AdjustmentsData,
+    EducationExpenseData,
     Form1099BData,
     Form1099SSAData,
     ItemizedDeductionData,
@@ -453,3 +454,75 @@ def test_2021_what_if_runs_from_its_form_fields() -> None:
     )
     inputs = parse_tax_input_from_form(form, YEARS)
     assert WhatIfEngine(PACKS[2021]).compare_filing_status(inputs).scenario_a.total_tax > 0
+
+
+# IRC 25A(g)(3) and 25B(c)(2)(A): education and saver's credits are barred only
+# when the dependency is actually claimed (Form 8863 instructions, "Who can
+# claim a credit").
+def _student(year: int, *, unclaimed: bool, age: int = 20, **fields: Any) -> Any:
+    return make(
+        year,
+        "single",
+        20000,
+        primary=_pay(20000, age_at_year_end=age, retirement_savings_contributions=1000),
+        can_be_claimed_as_dependent=True,
+        dependency_not_claimed=unclaimed,
+        **fields,
+    )
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_unclaimed_dependent_gets_lifetime_learning_and_savers_credit(year: int) -> None:
+    got = values(_student(year, unclaimed=True, llc_expenses=Decimal(5000)))
+    assert got["credits.edu.llc"] == 1000
+    assert got["credits.saver.final"] > 0
+    claimed = values(_student(year, unclaimed=False, llc_expenses=Decimal(5000)))
+    assert claimed["credits.edu.llc"] == 0
+    assert claimed["credits.saver.final"] == 0
+
+
+# Form 8863 line 7: under 24 the American opportunity credit of a dependent is
+# not refundable, so the whole $2,500 stays nonrefundable.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize(("age", "refundable"), [(20, 0), (30, 1000)])
+def test_unclaimed_dependent_american_opportunity_credit(
+    year: int, age: int, refundable: int
+) -> None:
+    students = [EducationExpenseData(qualified_expenses=Decimal(4000))]
+    got = values(_student(year, unclaimed=True, age=age, education_students=students))
+    assert got["credits.edu.aotc_refundable"] == refundable
+    assert got["credits.edu.aotc_nonrefundable"] == 2500 - refundable
+
+
+def test_unclaimed_dependent_box_is_read_from_the_form() -> None:
+    form = FormData(
+        {
+            "tax_year": "2024",
+            "filing_status": "single",
+            "p_first": "A",
+            "p_last": "B",
+            "claimed_dependent": "1",
+            "dependency_not_claimed": "1",
+        }
+    )
+    assert parse_tax_input_from_form(form, YEARS).dependency_not_claimed
+    page = Path("app/templates/pages/calculate.html").read_text()
+    assert 'name="dependency_not_claimed"' in page
+
+
+# Pub. 590-A: a spouse's IRA deduction is on the same return only when it is
+# joint.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "mfs", "hoh", "qss"])
+def test_spouse_ira_contribution_needs_a_joint_return(year: int, status: str) -> None:
+    adjustments = AdjustmentsData(spouse_ira_contributions=Decimal(6000))
+    with pytest.raises(UnsupportedScenarioError, match="joint return"):
+        values(
+            make(year, status, 60000, adjustments=adjustments, community_income_allocated=True)
+        )
+
+
+def test_spouse_ira_contribution_on_a_joint_return() -> None:
+    adjustments = AdjustmentsData(spouse_ira_contributions=Decimal(6000))
+    got = values(make(2024, "mfj", 60000, adjustments=adjustments))
+    assert got["adjustments.ira"] == 6000
