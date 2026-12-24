@@ -51,6 +51,7 @@
                     ("11", "Adjusted gross income", packet.form_1040.line_11),
                     ("12", "Applied deduction (standard or itemized)", packet.form_1040.line_12),
                     ("13", "Standard deduction", packet.form_1040.line_13),
+                    ("13b", "Additional deductions (Schedule 1-A)", packet.form_1040.line_13b),
                     ("15", "Taxable income", packet.form_1040.line_15),
                     ("16", "Tax", packet.form_1040.line_16),
                     ("19", "Child tax credit", packet.form_1040.line_19),
@@ -63,11 +64,13 @@
                     ("27", "Earned income credit (EIC)", packet.form_1040.line_27),
                     ("28", "Additional child tax credit (Schedule 8812)", packet.form_1040.line_28),
                     ("29", "Refundable American opportunity credit", packet.form_1040.line_29),
+                    ("30", "Recovery rebate credit", packet.form_1040.line_30),
+                    ("31", "Refundable credits from Schedule 3", packet.form_1040.line_31),
                     ("33", "Total payments", packet.form_1040.line_33),
                     ("34", "Overpaid (refund)", packet.form_1040.line_34),
                     ("37", "Amount owed", packet.form_1040.line_37),
                 ] %}
-                {% for num, desc, val in lines %}
+                {% for num, desc, val in lines if val or num not in ("13b", "30", "31") %}
                 <tr>
                     <td><strong>{{ num }}</strong></td>
                     <td>{{ desc }}</td>

@@ -91,13 +91,13 @@ constants:
       mfj: "32000"
       mfs: "0"
       hoh: "25000"
-      qss: "32000"
+      qss: "25000"
     upper_threshold:
       single: "34000"
       mfj: "44000"
       mfs: "0"
       hoh: "34000"
-      qss: "44000"
+      qss: "34000"
 
   adjustment_limits:
     # Source: Rev. Proc. 2024-25 (self-only / family HDHP coverage)
@@ -1731,13 +1731,14 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.credits.actc.cap"
-    description: "Refundable ACTC ceiling for 2025: $1700 per qualifying child (Form 8812 Line 16b; Rev. Proc. amount)"
+    description: "Refundable ACTC ceiling for 2025: $1700 per qualifying child (Form 8812 Line 16b; Rev. Proc. amount); the return needs an SSN"
     form_line: "Form 8812 Line 16b"
     type: "formula"
-    expression: "children * cap"
+    expression: "children * cap * ssn"
     inputs:
       children: { ref: "input.qualifying_children" }
       cap: { literal: "1700" }
+      ssn: { ref: "input.flag.any_ssn" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

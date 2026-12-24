@@ -649,6 +649,18 @@ Common-household items still absent after Phase 4. Verify every parameter agains
 
 **Status:** Implemented on 2026-12-23, awaiting review. Federal packs for 2021–2025; Tax Table and EIC Table behavior. Still not modeled: AMT, Schedule D Tax Worksheet (28% and unrecaptured section 1250 gain), foreign earned income exclusion, foreign tax credit, premium tax credit, kiddie tax, nonresident and dual-status returns, community income splitting, the section 199A deduction, capital gain distributions, and W-2 box 10 dependent care benefits.
 
+Known gaps that give a result without refusing:
+
+- 2021: the election to use 2019 earned income for the EIC.
+- 2021: the childless EIC rule that a specified student must be at least age 24.
+- A filer who can be claimed as a dependent still gets child credits.
+- Schedule SE uses household W-2 Box 1 wages, not each person's boxes 3 and 7; the $400 floor is tested on the household total.
+- The refundable American opportunity credit has no under-24 test.
+- A dependent's standard deduction does not reduce 1099-NEC income by the deductible SE tax.
+- The Social Security benefits worksheet omits military moving and reservist travel expenses.
+- IRA deduction for MFS with benefits and only the spouse covered: Pub. 590-A Appendix B is not applied.
+- Schedule 8812 Part II-B (three or more children).
+
 ---
 
 ## Phase 6 — 1.x Usability

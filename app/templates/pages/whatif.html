@@ -79,6 +79,15 @@
         </div>
     </div>
 
+    <div class="notice">
+        <h2>2021: Check These by Hand</h2>
+        <ul>
+            <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
+            <li>2021 earned income credit without a child: a specified student (at least half-time for 5 months) must be at least age 24, unless a former foster or homeless youth. Student status is not asked, so the credit can be wrongly given at 19 to 23.</li>
+        </ul>
+        <p>The Calculate page lists everything else that is not calculated.</p>
+    </div>
+
     <div class="card">
         <label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state: the amounts entered for each spouse are already what belongs on a separate return</label>
     </div>
@@ -281,6 +290,12 @@
         <div id="edu_container" class="dynamic-section"></div>
         <div class="form-row">
             <div><label>Lifetime Learning Expenses (per return)</label><input type="text" name="llc_expenses" placeholder="0"></div>
+        </div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> Our main home was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty</label></div>
+        <div class="form-row-3">
+            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
+            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
+            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021; 0 if none"></div>
         </div>
     </div>
 

@@ -88,13 +88,13 @@ constants:
       mfj: "32000"
       mfs: "0"
       hoh: "25000"
-      qss: "32000"
+      qss: "25000"
     upper_threshold:
       single: "34000"
       mfj: "44000"
       mfs: "0"
       hoh: "34000"
-      qss: "44000"
+      qss: "34000"
 
   adjustment_limits:
     hsa_limit:

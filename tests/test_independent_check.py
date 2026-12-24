@@ -6,22 +6,27 @@ test. All household data is synthetic.
 """
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
 from starlette.datastructures import FormData
 
+from app.engine.calculator import CalculationEngine
 from app.engine.scenario_checks import UnsupportedScenarioError
+from app.engine.whatif import WhatIfEngine
 from app.models.domain import (
     AdjustmentsData,
     Form1099BData,
+    Form1099SSAData,
     ItemizedDeductionData,
     TaxpayerRole,
     TinType,
     W2Data,
 )
 from app.route_helpers.form_parsing import parse_tax_input_from_form
-from tests.test_historical_federal import YEARS, make, values
+from app.services.form_mapper import map_return_run
+from tests.test_historical_federal import PACKS, YEARS, make, values
 
 
 def _pay(wages: int, **extra: Any) -> dict[str, Any]:
@@ -229,8 +234,6 @@ def test_nonresident_spouse_message_keeps_earned_income_with_the_earner() -> Non
 
 
 def test_calculate_page_lists_what_is_not_calculated() -> None:
-    from pathlib import Path
-
     page = Path("app/templates/pages/calculate.html").read_text()
     for item in (
         "Capital gain distributions",
@@ -320,11 +323,133 @@ def test_lowercase_domicile_with_spaces_is_still_recognized() -> None:
 
 
 def test_student_eic_field_says_where_else_to_count_the_child() -> None:
-    from pathlib import Path
-
     page = Path("app/templates/pages/calculate.html").read_text()
     assert "not counted in Qualifying Children" in page
     assert "Other Dependents" in page.split('name="eic_only_children"')[0][-600:]
     whatif = Path("app/templates/pages/whatif.html").read_text()
     assert 'name="p_age"' in whatif
     assert 'name="s_age"' in whatif
+
+
+# 2025 Schedule 8812 instructions: without the taxpayer's SSN there is no CTC or
+# ACTC, and the $500 credit for other dependents is never refundable.
+@pytest.mark.parametrize("status", ["single", "hoh"])
+def test_2025_other_dependent_credit_is_not_refunded_without_an_ssn(status: str) -> None:
+    got = values(
+        make(
+            2025,
+            status,
+            10000,
+            primary={"tin_type": TinType.ITIN},
+            qualifying_children=1,
+            other_dependents=1,
+        )
+    )
+    assert got["credits.actc.final"] == 0
+
+
+def test_2025_refundable_child_credit_with_an_ssn_is_unchanged() -> None:
+    got = values(make(2025, "single", 10000, qualifying_children=1, other_dependents=1))
+    assert got["credits.actc.final"] == 1125
+
+
+# Pub. 915 Worksheet 1, lines 9 and 11: a qualifying surviving spouse uses
+# $25,000 and $9,000, like a single filer.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize(
+    ("benefits", "wages", "taxable"), [(24000, 30000, 11300), (40000, 45000, 30850)]
+)
+def test_qss_social_security_thresholds(
+    year: int, benefits: int, wages: int, taxable: int
+) -> None:
+    ssa = Form1099SSAData(total_benefits=Decimal(benefits))
+    got = values(make(year, "qss", primary=_pay(wages, form_1099_ssas=[ssa])))
+    assert got["gross_income.social_security"] == taxable
+
+
+def _packet(inputs: Any) -> Any:
+    return map_return_run(CalculationEngine(PACKS[inputs.tax_year], inputs).run())
+
+
+# 2021 Form 1040 lines 30 (recovery rebate) and 31 (Schedule 3, including the
+# refundable dependent care credit) are part of the line 33 payments.
+def test_2021_form_lines_30_and_31() -> None:
+    packet = _packet(
+        make(
+            2021,
+            "single",
+            40000,
+            qualifying_children=1,
+            dependent_care_qualifying_persons=1,
+            dependent_care_expenses=Decimal(4000),
+        )
+    )
+    f = packet.form_1040
+    assert f.line_30 == 2800
+    assert f.line_31 == 2000
+    assert f.line_12 == 12550
+    assert packet.consistency_errors == []
+
+
+def test_2025_form_line_13b() -> None:
+    packet = _packet(make(2025, "single", 50000, primary=_pay(50000, qualified_tips=1000)))
+    assert packet.form_1040.line_13b == 1000
+
+
+def test_form_view_shows_lines_30_31_and_13b() -> None:
+    page = Path("app/templates/pages/forms_view.html").read_text()
+    for name in ("line_13b", "line_30", "line_31"):
+        assert f"packet.form_1040.{name}" in page
+
+
+# Every input a 2021 return needs must be on the what-if page too.
+def test_what_if_page_has_the_2021_fields() -> None:
+    page = Path("app/templates/pages/whatif.html").read_text()
+    for name in ("eip3", "advance_ctc", "children_under_6", "no_us_home"):
+        assert f'name="{name}"' in page
+
+
+@pytest.mark.parametrize("page_name", ["calculate", "whatif"])
+def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
+    page = Path(f"app/templates/pages/{page_name}.html").read_text()
+    assert "2019 earned income" in page
+    assert "at least age 24" in page
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        "2019 earned income",
+        "at least age 24",
+        "can be claimed as a dependent",
+        "boxes 3 and 7",
+        "American opportunity",
+        "1099-NEC",
+        "moving",
+        "Appendix B",
+        "Part II-B",
+    ],
+)
+def test_every_known_gap_is_listed(item: str) -> None:
+    calculate = Path("app/templates/pages/calculate.html").read_text()
+    notice = calculate.split("Not Calculated")[1].split("</ul>")[0]
+    assert item in notice
+    assert item in Path("ROADMAP.md").read_text().split("### M41")[1].split("## Phase")[0]
+
+
+def test_2021_what_if_runs_from_its_form_fields() -> None:
+    form = FormData(
+        {
+            "tax_year": "2021",
+            "filing_status": "mfj",
+            "community_allocated": "1",
+            "p_first": "A",
+            "p_last": "B",
+            "p_age": "30",
+            "p_w2_0_wages": "40000",
+            "s_age": "30",
+            "eip3": "0",
+        }
+    )
+    inputs = parse_tax_input_from_form(form, YEARS)
+    assert WhatIfEngine(PACKS[2021]).compare_filing_status(inputs).scenario_a.total_tax > 0

@@ -34,6 +34,7 @@ class Form1040Lines(BaseModel):
     # Deductions
     line_12: Decimal = Decimal("0")   # Applied deduction (standard or itemized)
     line_13: Decimal = Decimal("0")   # Standard deduction or itemized deductions
+    line_13b: Decimal = Decimal("0")  # Schedule 1-A additional deductions (2025)
     line_15: Decimal = Decimal("0")   # Taxable income
 
     # Tax
@@ -50,6 +51,8 @@ class Form1040Lines(BaseModel):
     line_27: Decimal = Decimal("0")   # Earned income credit (EIC, refundable)
     line_28: Decimal = Decimal("0")   # Additional child tax credit (Schedule 8812)
     line_29: Decimal = Decimal("0")   # Refundable American opportunity credit (Form 8863)
+    line_30: Decimal = Decimal("0")   # Recovery rebate credit (2021)
+    line_31: Decimal = Decimal("0")   # Schedule 3 refundable credits (2021: dependent care)
     line_33: Decimal = Decimal("0")   # Total payments
 
     # Refund or Amount Owed

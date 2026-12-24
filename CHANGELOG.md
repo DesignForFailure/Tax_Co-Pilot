@@ -37,6 +37,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The childless earned income credit on a joint return treated a blank age as eligible; it now asks for the age.
 - A mistyped domicile state skipped the community property question.
 - Capital loss carryover was too small when adjusted gross income was negative.
+- Qualifying surviving spouse used the joint Social Security thresholds in every year.
+- 2025 could refund the other-dependent credit as additional child tax credit to a filer without an SSN.
+- 2021 form lines 12, 30 and 31 and 2025 line 13b were missing from the form view and export.
+- The what-if page lacked the inputs a 2021 return requires.
 - The capital loss carryover was reduced even when the loss saved no tax.
 - Tips and overtime now count only for a recipient with a Social Security number; a joint return from the web form always has two people; each spouse chooses the combat pay election separately; students and disabled adult children can be entered for the earned income credit.
 - The community property question is now also asked when the state is blank and for head of household with a nonresident spouse, and follows IRC 879.

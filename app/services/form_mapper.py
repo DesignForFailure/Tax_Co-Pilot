@@ -24,6 +24,7 @@ _FORM_LINE_MAP: dict[str, tuple[str, str]] = {
     "1040 Line 9": ("form_1040", "line_9"),
     "1040 Line 11": ("form_1040", "line_11"),
     "1040 Line 13": ("form_1040", "line_13"),
+    "1040 Line 13b": ("form_1040", "line_13b"),
     "1040 Line 15": ("form_1040", "line_15"),
     "1040 Line 16": ("form_1040", "line_16"),
     "1040 Line 25d": ("form_1040", "line_25d"),
@@ -31,6 +32,8 @@ _FORM_LINE_MAP: dict[str, tuple[str, str]] = {
     "1040 Line 27": ("form_1040", "line_27"),
     "1040 Line 28": ("form_1040", "line_28"),
     "1040 Line 29": ("form_1040", "line_29"),
+    "1040 Line 30": ("form_1040", "line_30"),
+    "1040 Line 31 (Schedule 3 Line 13g)": ("form_1040", "line_31"),
     "1040 Line 33": ("form_1040", "line_33"),
     "Schedule 1 Line 3": ("schedule_1", "line_3"),
     "Schedule 1 Line 8": ("schedule_1", "line_8"),
@@ -41,6 +44,8 @@ _FORM_LINE_MAP: dict[str, tuple[str, str]] = {
     "Schedule 1 Line 21": ("schedule_1", "line_21"),
     "Schedule 1 Line 26": ("schedule_1", "line_26"),
     "1040 Line 12": ("form_1040", "line_12"),
+    # 2021 splits line 12; 12c is the total that reduces income.
+    "1040 Line 12c": ("form_1040", "line_12"),
     "1040 Line 19": ("form_1040", "line_19"),
     "1040 Line 21": ("form_1040", "line_21"),
     "1040 Line 22": ("form_1040", "line_22"),
@@ -143,12 +148,16 @@ def _check_consistency(f: Form1040Lines, s: Schedule1Lines) -> list[str]:
             f"Line 15 (taxable={f.line_15}) exceeds Line 11 (AGI={f.line_11})"
         )
 
-    expected_payments = f.line_25d + f.line_26 + f.line_27 + f.line_28 + f.line_29
+    expected_payments = sum(
+        (f.line_25d, f.line_26, f.line_27, f.line_28, f.line_29, f.line_30, f.line_31),
+        Decimal("0"),
+    )
     if f.line_33 != expected_payments:
         errors.append(
             f"Line 33 (total payments={f.line_33}) != "
             f"Line 25d ({f.line_25d}) + Line 26 ({f.line_26}) + "
-            f"Line 27 ({f.line_27}) + Line 28 ({f.line_28}) + Line 29 ({f.line_29})"
+            f"Line 27 ({f.line_27}) + Line 28 ({f.line_28}) + Line 29 ({f.line_29}) + "
+            f"Line 30 ({f.line_30}) + Line 31 ({f.line_31})"
         )
 
     if f.line_22 > f.line_16:
