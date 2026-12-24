@@ -150,6 +150,16 @@ def import_csv(csv_text: str, record_type: str) -> tuple[list[BaseModel], list[s
                         federal_withheld=_money(
                             row.get("federal_withheld", "0"), allow_negative=False
                         ),
+                        social_security_wages=(
+                            _money(row["ss_wages"], allow_negative=False)
+                            if (row.get("ss_wages") or "").strip()
+                            else None
+                        ),
+                        tips=(
+                            _money(row["ss_tips"], allow_negative=False)
+                            if (row.get("ss_tips") or "").strip()
+                            else None
+                        ),
                         medicare_wages=_money(
                             row.get("medicare_wages", "0"), allow_negative=False
                         ),

@@ -84,11 +84,13 @@ class W2Data(BaseModel):
     employer_ein: str = ""
     wages: Decimal = Decimal("0")  # Box 1
     federal_withheld: Decimal = Decimal("0")  # Box 2
-    social_security_wages: Decimal = Decimal("0")  # Box 3
+    # None = left blank, which is not the same as a printed zero (a job outside
+    # Social Security): Box 1 then stands in for boxes 3 and 7.
+    social_security_wages: Decimal | None = None  # Box 3
     social_security_tax: Decimal = Decimal("0")  # Box 4
     medicare_wages: Decimal = Decimal("0")  # Box 5
     medicare_tax: Decimal = Decimal("0")  # Box 6
-    tips: Decimal = Decimal("0")  # Box 7
+    tips: Decimal | None = None  # Box 7
     state: str = ""  # Box 15
     state_wages: Decimal = Decimal("0")  # Box 16
     state_withheld: Decimal = Decimal("0")  # Box 17
@@ -361,6 +363,35 @@ class TaxReturnInput(BaseModel):
             Decimal("0"),
         )
 
+    def self_employment_income_for(self, role: TaxpayerRole) -> Decimal:
+        """One person's 1099-NEC total (Schedule SE is filed per person)."""
+        return sum(
+            (
+                f.nonemployee_compensation
+                for tp in self.taxpayers
+                if tp.role == role
+                for f in tp.form_1099_necs
+            ),
+            Decimal("0"),
+        )
+
+    def social_security_wages_for(self, role: TaxpayerRole) -> Decimal:
+        """One person's W-2 boxes 3 and 7 (Schedule SE line 8a).
+
+        Box 1 stands in per W-2 when Box 3 is blank; it already includes tips.
+        """
+        return sum(
+            (
+                w.wages
+                if w.social_security_wages is None
+                else w.social_security_wages + (w.tips or Decimal("0"))
+                for tp in self.taxpayers
+                if tp.role == role
+                for w in tp.w2s
+            ),
+            Decimal("0"),
+        )
+
     def total_social_security_benefits(self) -> Decimal:
         return sum(
             (f.total_benefits for tp in self.taxpayers for f in tp.form_1099_ssas),
@@ -380,9 +411,8 @@ class TaxReturnInput(BaseModel):
     def earned_income_primary(self) -> Decimal:
         """Primary taxpayer's earned income: wages + 1099-NEC compensation.
 
-        Form 2441 technically also subtracts the half-SE-tax deduction; the
-        engine computes SE tax household-wide, so the per-person split uses
-        gross figures (documented simplification).
+        Form 2441 also subtracts the half-SE-tax deduction; that is not done
+        here (documented simplification).
         """
         return self._earned_income_for_role(TaxpayerRole.PRIMARY)
 

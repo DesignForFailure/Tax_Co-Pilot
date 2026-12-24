@@ -54,6 +54,7 @@ from app.models.domain import (
     ReturnOutput,
     ReturnRun,
     StateReturnOutput,
+    TaxpayerRole,
     TaxReturnInput,
     TraceNode,
 )
@@ -383,6 +384,13 @@ class CalculationEngine:
         )
         self.resolved["input.withholding.federal"] = self.inputs.total_federal_withholding()
         self.resolved["input.1099nec.compensation"] = self.inputs.total_self_employment_income()
+        for person in TaxpayerRole:
+            self.resolved[f"input.1099nec.{person}"] = self.inputs.self_employment_income_for(
+                person
+            )
+            self.resolved[f"input.w2.ss_wages_{person}"] = self.inputs.social_security_wages_for(
+                person
+            )
         self.resolved["input.ssa.total_benefits"] = self.inputs.total_social_security_benefits()
         self.resolved["input.other_income"] = self.inputs.other_income
         self.resolved["input.adjustments.student_loan_interest"] = (

@@ -422,8 +422,8 @@ def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
     [
         "2019 earned income",
         "at least age 24",
-        "can be claimed as a dependent",
-        "boxes 3 and 7",
+        "child under 13",
+        "4137",
         "American opportunity",
         "1099-NEC",
         "moving",

@@ -86,6 +86,21 @@ def _check_contradictions(inputs: TaxReturnInput, year: int) -> None:
             "You marked that nobody claims you: also tick 'Someone can claim me as a "
             "dependent', or clear that box"
         )
+    if inputs.can_be_claimed_as_dependent and inputs.total_dependents() > 0:
+        # Pub. 501, Dependent Taxpayer Test (IRC 152(b)(1)); the exception is in
+        # the instructions from 2022.
+        exception = (
+            " If that person is not required to file and either does not file or files only "
+            "to get back withheld or estimated tax, clear the box instead."
+            if year > 2021
+            else ""
+        )
+        raise UnsupportedScenarioError(
+            "You ticked 'Someone can claim me as a dependent', so you cannot claim dependents "
+            "(on a joint return, neither of you can): enter 0 for Qualifying Children and "
+            "Other Dependents. A child who counts for the earned income credit goes in the "
+            f"EIC children field.{exception}"
+        )
     if inputs.dependent_care_expenses > 0 and inputs.dependent_care_qualifying_persons == 0:
         raise UnsupportedScenarioError(
             "Dependent care expenses were entered: enter the number of Qualifying Persons "
@@ -304,6 +319,22 @@ def result_notices(inputs: TaxReturnInput) -> list[str]:
             "Lifetime learning credit: it is allowed only if the student has an SSN or "
             f"ITIN{when}. Someone on this return is marked 'None yet' and the app does "
             "not ask who the student is, so check this yourself."
+        )
+    if any(
+        tp.form_1099_necs and any(w.social_security_wages is None for w in tp.w2s)
+        for tp in inputs.taxpayers
+    ):
+        notices.append(
+            "Self-employment tax: Box 3 was left blank on a W-2 of someone with "
+            "self-employment income, so Box 1 was used as their Social Security wages. The "
+            "tax can be wrong when wages and self-employment income together are near or over "
+            "the yearly Social Security limit. Enter boxes 3 and 7."
+        )
+    if inputs.dependent_care_expenses > 0 and inputs.can_be_claimed_as_dependent:
+        notices.append(
+            "Dependent care credit: a child under 13 counts only if you can claim the child "
+            "as a dependent, and you cannot claim anyone while someone can claim you (Form "
+            "2441 instructions). Check that every qualifying person entered still counts."
         )
     if inputs.dependent_care_expenses > 0 and inputs.total_self_employment_income() > 0:
         notices.append(
