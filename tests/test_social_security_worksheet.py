@@ -249,6 +249,48 @@ def test_illinois_base_income_is_unchanged() -> None:
     assert engine.resolved["il.2024.agi"] == 27000
 
 
+# The pages and the CSV import have no field for benefits (SSA-1099, RRB-1099),
+# so a posted amount goes nowhere and the return is figured without it. Until a
+# field exists the page, the roadmap and the README say so. The issue's return
+# without its benefits, 2024, single: AGI 30,000 - 3,000 = 27,000; taxable
+# income 27,000 - 14,600 = 12,400; Tax Table row 12,400-12,450:
+# 1,160 + 12% x (12,425 - 11,600) = 1,259.
+def test_benefits_cannot_be_entered_on_the_form() -> None:
+    form = {
+        "tax_year": "2024",
+        "filing_status": "single",
+        "p_first": "A",
+        "p_last": "B",
+        "p_age": "40",
+        "p_w2_0_wages": "30000",
+        "p_active": "1",
+        "p_moving_expenses": "3000",
+        "p_1099ssa_0_total_benefits": "20000",
+    }
+    inputs = parse_tax_input_from_form(FormData(form), YEARS)
+    assert inputs.total_social_security_benefits() == 0
+    got = values(inputs)
+    assert got["gross_income.social_security"] == 0
+    assert got["agi.total"] == 27000
+    assert got["taxable_income"] == 12400
+    assert got["tax.total_before_credits"] == 1259
+    sources = [PAGES / "calculate.html", PAGES / "whatif.html", Path("app/static/js/forms.js")]
+    for source in sources:
+        names = re.findall(r'name="([^"]+)"', source.read_text())
+        assert not [name for name in names if "ssa" in name or "benefit" in name]
+
+
+def test_the_missing_benefits_field_is_disclosed() -> None:
+    notice = (PAGES / "calculate.html").read_text().split("Not Calculated")[1].split("</ul>")[0]
+    roadmap = Path("ROADMAP.md").read_text().split("### M41")[1].split("## Phase")[0]
+    for text in (notice, roadmap):
+        assert "benefits (SSA-1099 and RRB-1099) have no field" in text
+        assert "figured without them" in text
+    readme = Path("README.md").read_text()
+    assert "SSA-1099 income support" not in readme
+    assert "have no field for benefits" in readme
+
+
 def test_the_limit_is_no_longer_listed() -> None:
     notice = (PAGES / "calculate.html").read_text().split("Not Calculated")[1].split("</ul>")[0]
     roadmap = Path("ROADMAP.md").read_text().split("### M41")[1].split("## Phase")[0]

@@ -21,6 +21,7 @@ from app.models.domain import (
     Form1099BData,
     Form1099SSAData,
     ItemizedDeductionData,
+    StudentStatus,
     TaxpayerRole,
     TinType,
     W2Data,
@@ -245,6 +246,9 @@ def test_calculate_page_lists_what_is_not_calculated() -> None:
         "Kiddie tax",
         "28% rate gain",
         "Excess Social Security",
+        "Premium tax credit",
+        "Foreign earned income exclusion",
+        "section 1250",
     ):
         assert item in page
     assert "199A" in Path("ROADMAP.md").read_text()
@@ -403,6 +407,27 @@ def test_form_view_shows_lines_30_31_and_13b() -> None:
         assert f"packet.form_1040.{name}" in page
 
 
+# Form 8863 Credit Limit Worksheet (2024): line 7 is the smaller of the credit
+# and the tax, and that amount goes to Schedule 3 line 3 and Form 1040 line 21.
+# The pack applies the limit only in line 22, so the view says what line 21 is.
+# Single, wages 30,000: 30,000 - 14,600 = 15,400; Tax Table row 15,400-15,450:
+# 1,160 + 12% x (15,425 - 11,600) = 1,619. Credit 2,000 + 25% x 2,000 = 2,500,
+# none of it refundable for this filer of 20, so line 22 and the refund are 0.
+def test_form_view_says_line_21_is_before_the_tax_limit() -> None:
+    page = Path("app/templates/pages/forms_view.html").read_text()
+    assert "Line 21 is the total before each credit's limit worksheet" in page
+    inputs = make(
+        2024,
+        "single",
+        primary=_pay(30000, age_at_year_end=20, student_status=StudentStatus.FULL_TIME),
+        education_students=[EducationExpenseData(qualified_expenses=Decimal(4000))],
+        earned_income_under_half_support=True,
+        parent_alive_at_year_end=True,
+    )
+    f = _packet(inputs).form_1040
+    assert (f.line_16, f.line_22, f.line_29, f.line_34, f.line_37) == (1619, 0, 0, 0, 0)
+
+
 # Every input a 2021 return needs must be on the what-if page too.
 def test_what_if_page_has_the_2021_fields() -> None:
     page = Path("app/templates/pages/whatif.html").read_text()
@@ -424,6 +449,17 @@ def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
         "at least age 24",
         "4137",
         "Part II-B",
+        "SSA-1099 and RRB-1099",
+        "$250 a month",
+        "combat pay cannot be elected",
+        "Enter the net profit as a 1099-NEC row",
+        "taxable scholarship or fellowship grant",
+        "born on January 1",
+        "33% and 38%",
+        "Roth IRA contributions",
+        "keeps the rules it was copied with",
+        "no Medicare tax withheld",
+        "Form 1040 line 21",
     ],
 )
 def test_every_known_gap_is_listed(item: str) -> None:

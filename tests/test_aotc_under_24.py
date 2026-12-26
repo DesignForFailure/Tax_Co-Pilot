@@ -461,6 +461,45 @@ def test_calculate_route_asks_then_computes() -> None:
     assert snapshot["parent_alive_at_year_end"] is True
 
 
+# Instructions for Form 8615 (2021-2025), "Certain January 1 birthdays": a child
+# born on January 1 is considered one year older at the end of the year (2024:
+# born January 1, 2007 is 18; 2006 is 19; 2001 is 24), and IRC 25A(i) bars the
+# refundable part for the child that form is for. The age is taken as entered,
+# so the pages say which age to enter. 2024, single, wages 6,000 (under the
+# 14,600 standard deduction, so no tax), expenses 4,000, a parent alive. Form
+# 8863 line 7 = 2,000 + 25% x 2,000 = 2,500. Barred: line 8 = 0, line 9 = 2,500,
+# refund 0. Not barred: line 8 = 2,500 x 0.40 = 1,000, line 9 = 1,500, refund 1,000.
+# Each pair of rows is the calendar age and the age such a filer counts as.
+@pytest.mark.parametrize(
+    ("student", "support", "age", "refundable"),
+    [
+        (FT, True, 23, 0),
+        (FT, True, 24, 1000),
+        (FT, False, 17, 0),
+        (FT, False, 18, 1000),
+        (NO, True, 18, 0),
+        (NO, True, 19, 1000),
+    ],
+)
+def test_january_1_birthday_gets_the_refund_at_the_age_it_counts_as(
+    student: StudentStatus, support: bool, age: int, refundable: int
+) -> None:
+    got = values(_filer(2024, age=age, wages=6000, student=student, support=support, parent=True))
+    assert got["credits.edu.aotc_refundable"] == refundable
+    assert got["credits.edu.aotc_nonrefundable"] == 2500 - refundable
+    assert got["tax.total_before_credits"] == 0
+    assert got["refund_or_owed"] == refundable
+
+
+@pytest.mark.parametrize("page", ["calculate", "whatif"])
+def test_line_7_block_says_which_age_a_january_1_birthday_enters(page: str) -> None:
+    text = (PAGES / f"{page}.html").read_text()
+    block = text.split("(Form 8863 line 7)</h3>")[1].split("</p>")[0]
+    assert "Born on January 1?" in block
+    assert "one year older at the end of the year" in block
+    assert "enter that age under Age at Year End" in block
+
+
 def test_the_known_limit_is_gone() -> None:
     calculate = (PAGES / "calculate.html").read_text()
     notice = calculate.split("Not Calculated")[1].split("</ul>")[0]

@@ -581,18 +581,48 @@ def _check_education_students(
     )
 
 
+def _education_bar(inputs: TaxReturnInput) -> str | None:
+    """Why no education credit at all is allowed on this return, if that is so."""
+    # Form 8863 instructions, "Who cannot claim a credit", items 2 and 1 (2021-2025).
+    source = "(Form 8863 instructions, Who cannot claim a credit)"
+    if inputs.filing_status == FilingStatus.MFS:
+        return f"your filing status is married filing separately {source}."
+    if inputs.can_be_claimed_as_dependent and not inputs.dependency_not_claimed:
+        return (
+            f"you are claimed as a dependent on another person's return {source}. If nobody "
+            "actually claims you, tick '...but nobody actually claims me' and calculate again."
+        )
+    return None
+
+
 def _education_notices(inputs: TaxReturnInput) -> list[str]:
+    expenses = inputs.llc_expenses > 0 or any(
+        s.qualified_expenses > 0 for s in inputs.education_students
+    )
+    bar = _education_bar(inputs)
+    if bar is not None:
+        # The credit is zero whoever the student is, so the notices about the
+        # student's number and about dependents would give advice that cannot help.
+        if not expenses:
+            return []
+        return [f"No education credit on this return: {bar}"]
     notices: list[str] = []
     due = "by the due date of the return (including extensions)"
     if inputs.llc_expenses > 0 and _no_student_with_tin(inputs):
+        # A filer who can be claimed cannot claim dependents, and entering one is refused.
+        count_dependent = (
+            ""
+            if inputs.can_be_claimed_as_dependent
+            else "If the student is a dependent you claim who has a number, count that "
+            "dependent under Qualifying Children or Other Dependents. "
+        )
         notices.append(
             "Lifetime learning credit: not allowed on this return. The student must have an "
             f"SSN or ITIN {due}, and can only be a filer or a dependent claimed on the return "
             "(Form 8863 instructions, Who Can Claim an Education Credit). Every filer here is "
             "marked 'None yet' and no dependents are entered, so the app gives no lifetime "
-            "learning credit. If the student is a dependent you claim who has a number, count "
-            "that dependent under Qualifying Children or Other Dependents. A result saved "
-            "before this check may still show a credit: calculate it again."
+            f"learning credit. {count_dependent}A result saved before this check may still "
+            "show a credit: calculate it again."
         )
     elif inputs.llc_expenses > 0 and any(
         tp.tin_type == TinType.NONE for tp in inputs.taxpayers
@@ -604,18 +634,18 @@ def _education_notices(inputs: TaxReturnInput) -> list[str]:
             f"ITIN {due}. Someone on this return is marked 'None yet' and the app does "
             "not ask who the student is, so check this yourself."
         )
-    expenses = inputs.llc_expenses > 0 or any(
-        s.qualified_expenses > 0 for s in inputs.education_students
-    )
     unclaimed = inputs.can_be_claimed_as_dependent and inputs.dependency_not_claimed
     if expenses and unclaimed and inputs.filing_status == FilingStatus.MFJ:
-        # Pub. 501, Joint Return Test, Example 3 (2021-2025).
+        # Pub. 501, Joint Return Test, Example 3 (2021-2025). The notice is worded
+        # as a condition because only the inputs are known here: a lifetime learning
+        # credit with no tax to reduce claims nothing, and then the box can be right.
         notices.append(
             "Education credits: you ticked 'Someone can claim me as a dependent' on a joint "
-            "return. A joint return that claims an education credit is not filed only to get "
+            "return. If this return takes an education credit, it is not filed only to get "
             "back withheld or estimated tax, so nobody can claim either of you (Pub. 501, "
             "Joint Return Test). Clear the box, enter your dependents if you have any, and "
-            "calculate again: with the box ticked the result can be wrong."
+            "calculate again: with the box ticked the result can be wrong. If it takes none "
+            "(a lifetime learning credit with no tax to reduce), this does not apply."
         )
     elif expenses and unclaimed:
         notices.append(

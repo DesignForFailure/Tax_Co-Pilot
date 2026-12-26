@@ -91,6 +91,30 @@ def test_export_import_round_trip() -> None:
     assert len(runs_after) >= 1
 
 
+def test_import_rejects_a_run_exported_under_another_pack() -> None:
+    """A run file from before a pack update fails the checksum check on import."""
+    c = _client()
+    run_id = _create_run()
+    exported = [entry for entry in c.get("/export-all").json() if entry["id"] == run_id]
+    assert len(exported) == 1
+    # What a pack edit does to the comparison: the stored checksum no longer
+    # matches the loaded pack.
+    exported[0]["rule_pack_checksum"] = "0" * 64
+
+    from app.services.database import delete_return_run, get_return_run
+    delete_return_run(run_id)
+
+    resp = c.post(
+        "/import-returns",
+        data={"csrf_token": CSRF},
+        files={"file": ("runs.json", json.dumps(exported).encode(), "application/json")},
+    )
+    assert resp.status_code == 200
+    assert resp.text.startswith("Imported 0 run(s).")
+    assert "checksum mismatch (pack may differ)" in resp.text
+    assert get_return_run(run_id) is None
+
+
 def test_annotate_run() -> None:
     """POST /runs/{id}/annotate updates tags and notes."""
     run_id = _create_run()

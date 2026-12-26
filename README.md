@@ -209,8 +209,9 @@ Tax Co-Pilot is **stable** (1.0.x). The application compatibility promise descri
 ### Current Scope
 
 - Tax years 2021 through 2025 with federal 1040-style calculations
-- W-2 (incl. Social Security Boxes 3, 4 and 7 and Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B, 1099-NEC, and SSA-1099 income support
-- Preferential LTCG/qualified-dividend rates, self-employment tax, Social Security taxability, and capital-loss carryover
+- W-2 (incl. Social Security Boxes 3, 4 and 7 and Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B and 1099-NEC income support
+- Preferential LTCG/qualified-dividend rates, self-employment tax, and capital-loss carryover
+- Social Security taxability (SSA-1099) in the engine only: the web pages and the CSV import have no field for benefits, so a return with benefits cannot be entered in the app yet
 - Credits and surtaxes: EITC (with the combat pay election), CTC + refundable ACTC (incl. Schedule 8812 Part II-B for 2022-2025) + ODC, education credits, dependent care, NIIT, Additional Medicare Tax (Form 8959 incl. Part IV withholding), age-65+/blind deductions, military provisions
 - Withholding and estimated payments
 - Two-person filing (MFJ / MFS / Single / HoH / QSS)
