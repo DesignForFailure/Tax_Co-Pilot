@@ -171,7 +171,7 @@ def test_student_loan_phaseout_uses_the_lower_benefits(year: int, deduction: int
 # 10,000. Line 11: 1,000. Line 14: 4,500. Line 15: 850. Line 16: 5,350.
 # Nobody here is covered by a workplace plan (the active-duty box is not
 # ticked), so the whole $2,000 is deductible and this worksheet may be used;
-# with a plan the return is refused or goes through Pub. 590-A Appendix B.
+# with a plan the return goes through Pub. 590-A Appendix B.
 @pytest.mark.parametrize("year", YEARS)
 def test_ira_deduction_and_moving_expenses(year: int) -> None:
     person = _person(30000, 20000, active_duty_moving_expenses=Decimal("3000"))

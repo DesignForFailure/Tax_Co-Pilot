@@ -178,17 +178,6 @@ def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
     _check_community_property(inputs)
     _check_contradictions(inputs, year)
 
-    covered = any(
-        _covered(tp.covered_by_retirement_plan, tp.is_active_duty_military)
-        for tp in inputs.taxpayers
-    )
-    ira = inputs.adjustments.ira_contributions + inputs.adjustments.spouse_ira_contributions
-    if ira > 0 and covered and inputs.total_social_security_benefits() > 0:
-        raise UnsupportedScenarioError(
-            "Unsupported: IRA deduction with both a workplace plan and Social Security "
-            "benefits (IRS Publication 590-A Appendix B) is not computed"
-        )
-
     if inputs.adjustments.spouse_ira_contributions > 0 and status != FilingStatus.MFJ:
         raise UnsupportedScenarioError(
             "Unsupported: spouse IRA contributions are deducted only on a joint return "
@@ -237,6 +226,7 @@ def check_computed_scenario(
             "The earned income credit depends on whether you are a qualifying child of "
             "another taxpayer: answer that question (IRS Publication 596)"
         )
+    _check_ira_with_benefits(inputs, year, resolved)
     _check_savers_answers(inputs, year, resolved)
     _check_blank_ages(inputs, year, resolved)
     if year == 2021:
@@ -247,6 +237,27 @@ def check_computed_scenario(
                 "Unsupported: advance child tax credit payments exceed the 2021 credit, and "
                 "the Schedule 8812 Part III repayment is not computed"
             )
+
+
+def _check_ira_with_benefits(
+    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+) -> None:
+    """Refuse on a pack whose IRA modified AGI leaves out Social Security benefits."""
+    if f"fed.{year}.adjustments.ira_ss_taxable" in resolved:
+        return
+    zero = Decimal("0")
+    paid = inputs.adjustments.ira_contributions + inputs.adjustments.spouse_ira_contributions
+    own_plan = resolved.get("input.ira.primary_covered", zero) > 0
+    # A separate filer who lived apart all year is not covered through the
+    # spouse (IRC 219(g)(4)); such a pack computes that return correctly.
+    apart = resolved.get("input.flag.lived_apart", zero) > 0
+    spouse_plan = resolved.get("input.ira.spouse_covered", zero) > 0 and not apart
+    if paid > 0 and (own_plan or spouse_plan) and inputs.total_social_security_benefits() > 0:
+        raise UnsupportedScenarioError(
+            "Unsupported: this rule pack does not apply IRS Publication 590-A Appendix B "
+            "(IRA deduction with a workplace plan and Social Security benefits). Use the "
+            "standard federal pack, or a copy made from it after this update"
+        )
 
 
 def _childless_age_unknown(inputs: TaxReturnInput, year: int) -> bool:

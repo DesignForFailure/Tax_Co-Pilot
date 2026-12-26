@@ -36,13 +36,13 @@ CSRF = "test-csrf-token"
 def test_2023_pack_loads_correct_year() -> None:
     assert FED_2023.tax_year == 2023
     assert FED_2023.jurisdiction == "federal"
-    assert len(FED_2023.rules) == 191
+    assert len(FED_2023.rules) == 196
 
 
 def test_2024_pack_loads_correct_year() -> None:
     assert FED_2024.tax_year == 2024
     assert FED_2024.jurisdiction == "federal"
-    assert len(FED_2024.rules) == 191
+    assert len(FED_2024.rules) == 196
 
 
 # ─── 2023 Federal golden tests ───────────────────────────────
@@ -253,6 +253,11 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.adjustments.sli_eligible",
         "fed.2023.adjustments.sli_magi",
         "fed.2023.adjustments.sli_ratio",
+        "fed.2023.adjustments.ira_agi_before_ss",
+        "fed.2023.adjustments.ira_ss_provisional",
+        "fed.2023.adjustments.ira_ss_lower",
+        "fed.2023.adjustments.ira_ss_upper",
+        "fed.2023.adjustments.ira_ss_taxable",
         "fed.2023.adjustments.ira_magi",
         "fed.2023.adjustments.ira_cov_lower",
         "fed.2023.adjustments.ira_cov_upper",

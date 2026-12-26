@@ -536,6 +536,7 @@ Tax_Co-Pilot/
     ├── test_legal_notice.py
     ├── test_historical_federal.py
     ├── test_independent_check.py
+    ├── test_ira_appendix_b.py
     ├── test_logging.py
     ├── test_ltcg_rates.py
     ├── test_matrix_lookup.py

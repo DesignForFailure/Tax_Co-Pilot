@@ -656,13 +656,12 @@ Known gaps that give a result without refusing:
 - Dependent care credit for a filer who can be claimed: none is given. A child under 13 normally counts only if the filer can claim the child, but can still count for the custodial parent when the parents are divorced, legally separated or lived apart for the last 6 months of the year; a disabled qualifying person can still count too (Form 2441 instructions, Qualifying Person(s), item 3 and the special rule for children of divorced or separated parents; IRC 21(e)(5)). Figure Form 2441 by hand in those cases: the result can be too low.
 - Schedule SE: Box 1 stands in when W-2 Box 3 is blank. Lines 8b and 8c (Forms 4137 and 8919), railroad retirement pay, church employee income and the optional methods are not computed.
 - The refundable American opportunity credit applies the under-24 test (Form 8863 line 7) only to a filer who can be claimed but is not, and then to every such filer under 24 not filing jointly. Others under 24 are not tested.
-- Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero.
+- Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero. The same base is used when the IRA deduction of such a filer with a workplace plan is figured.
 - 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
 - Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed.
 - Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.
 - Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.
 - IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.
-- IRA deduction for MFS with benefits and only the spouse covered: Pub. 590-A Appendix B is not applied.
 - Schedule 8812 Part II-B (three or more children).
 
 ---

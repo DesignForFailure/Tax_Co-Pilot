@@ -425,7 +425,6 @@ def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
         "child under 13",
         "4137",
         "American opportunity",
-        "Appendix B",
         "Part II-B",
     ],
 )

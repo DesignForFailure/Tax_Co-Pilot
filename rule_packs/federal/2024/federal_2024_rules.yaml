@@ -558,9 +558,9 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
-  - id: "fed.2024.adjustments.ira_magi"
-    description: "MAGI for the IRA phaseout (before IRA and student loan deductions; Social Security with a covered plan is refused)"
-    form_line: "IRA Deduction Worksheet"
+  - id: "fed.2024.adjustments.ira_agi_before_ss"
+    description: "AGI before Social Security benefits, the IRA deduction and the student loan interest deduction (Pub. 590-A Worksheet 1-1; Appendix B Worksheet 1 line 1)"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 1"
     type: "formula"
     expression: "wages + interest + dividends + gains + se_inc + other - educator - hsa - se - moving - travel"
     inputs:
@@ -575,6 +575,69 @@ rules:
       se: { ref: "fed.2024.adjustments.se_tax" }
       moving: { ref: "fed.2024.adjustments.military_moving" }
       travel: { ref: "fed.2024.adjustments.reservist_travel" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_ss_provisional"
+    description: "Income tested against the base amount as if no IRA deduction were taken: AGI before benefits plus half the benefits plus tax-exempt interest"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 6"
+    type: "formula"
+    expression: "agi + half_ss + tax_exempt"
+    inputs:
+      agi: { ref: "fed.2024.adjustments.ira_agi_before_ss" }
+      half_ss: { ref: "fed.2024.gross_income.ss_half_benefits" }
+      tax_exempt: { ref: "input.1099int.tax_exempt" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_ss_lower"
+    description: "Half of the excess over the base amount, up to half the benefits and half the gap to the adjusted base amount"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 13"
+    type: "formula"
+    expression: "max(min((prov - base) * rate, (upper - base) * rate, half_ss), zero)"
+    inputs:
+      prov: { ref: "fed.2024.adjustments.ira_ss_provisional" }
+      base: { ref: "fed.2024.gross_income.ss_base_effective" }
+      upper: { ref: "fed.2024.gross_income.ss_upper_effective" }
+      rate: { literal: "0.50" }
+      half_ss: { ref: "fed.2024.gross_income.ss_half_benefits" }
+      zero: { literal: "0" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_ss_upper"
+    description: "85% of the excess over the adjusted base amount"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 14"
+    type: "formula"
+    expression: "max((prov - upper) * rate, zero)"
+    inputs:
+      prov: { ref: "fed.2024.adjustments.ira_ss_provisional" }
+      upper: { ref: "fed.2024.gross_income.ss_upper_effective" }
+      rate: { literal: "0.85" }
+      zero: { literal: "0" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_ss_taxable"
+    description: "Taxable benefits counted in modified AGI for the IRA phaseout, figured as if no IRA deduction were taken"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 17"
+    type: "formula"
+    expression: "min(max_taxable, lower + upper)"
+    inputs:
+      max_taxable: { ref: "fed.2024.gross_income.ss_max_taxable" }
+      lower: { ref: "fed.2024.adjustments.ira_ss_lower" }
+      upper: { ref: "fed.2024.adjustments.ira_ss_upper" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2024.adjustments.ira_magi"
+    description: "Modified AGI for the IRA phaseout: AGI before the IRA and student loan deductions, with Social Security benefits taxed as if no IRA deduction were taken (Pub. 590-A Worksheet 1-1; Appendix B Worksheet 1)"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 19"
+    type: "formula"
+    expression: "agi + benefits"
+    inputs:
+      agi: { ref: "fed.2024.adjustments.ira_agi_before_ss" }
+      benefits: { ref: "fed.2024.adjustments.ira_ss_taxable" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -691,7 +754,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_primary_units"
-    description: "Reduced IRA limit of the primary taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2)"
+    description: "Reduced IRA limit of the primary taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2; Appendix B Worksheet 2 with Social Security benefits)"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
     expression: "(full + catchup * age) * (one - min(max((magi - (cl * cov + sl * only + big * (one - cov - only))) / ((cu - cl) * cov + (su - sl) * only + (one - cov - only)), 0), one)) / ten"
@@ -740,7 +803,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_spouse_units"
-    description: "Reduced IRA limit of the spouse taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2)"
+    description: "Reduced IRA limit of the spouse taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2; Appendix B Worksheet 2 with Social Security benefits)"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
     expression: "(full + catchup * age) * (one - min(max((magi - (cl * cov + sl * only + big * (one - cov - only))) / ((cu - cl) * cov + (su - sl) * only + (one - cov - only)), 0), one)) / ten"
