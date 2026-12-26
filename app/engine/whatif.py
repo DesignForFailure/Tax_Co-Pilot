@@ -87,19 +87,33 @@ class WhatIfEngine:
         return total_tax, total_refund_or_owed
 
     def compare_filing_status(self, base: TaxReturnInput) -> ScenarioComparison:
+        """Compare one joint return with a separate return for each spouse.
+
+        Both sides are federal only (no state pack is evaluated), and the
+        separate side is the sum of the spouses' returns. The recommendation
+        and ``savings`` come from the refund or amount owed, positive for a
+        refund, so ``savings`` is the difference between the two bottom
+        lines. ``total_tax`` is the tax after nonrefundable credits and is
+        shown beside it, but it cannot decide the comparison: it leaves out
+        the refundable credits a separate return loses (earned income,
+        additional child tax, the refundable American opportunity credit)
+        and the taxes figured after it (self-employment, Additional Medicare,
+        net investment income), whose thresholds differ between the statuses.
+        """
         a_inp = deepcopy(base)
         a_inp.filing_status = FilingStatus.MFJ
 
         a_run = CalculationEngine(self.fed, a_inp).run()
 
         a_tax = a_run.output.federal_tax
+        a_refund_or_owed = a_run.output.refund_or_owed
         b_tax, b_refund_or_owed = self._run_mfs_household(base)
 
         scenario_a = ScenarioRun(
             scenario_name="mfj",
             filing_status=FilingStatus.MFJ,
             total_tax=a_tax,
-            refund_or_owed=a_run.output.refund_or_owed,
+            refund_or_owed=a_refund_or_owed,
         )
         scenario_b = ScenarioRun(
             scenario_name="mfs",
@@ -108,14 +122,16 @@ class WhatIfEngine:
             refund_or_owed=b_refund_or_owed,
         )
 
-        savings = b_tax - a_tax
+        # A larger refund, or a smaller amount owed, is the better return; a
+        # tie stays with the joint return.
+        savings = a_refund_or_owed - b_refund_or_owed
         recommendation = "mfj" if savings >= 0 else "mfs"
 
         diffs = [
             {"metric": "federal_tax", "a": str(a_tax), "b": str(b_tax)},
             {
                 "metric": "refund_or_owed",
-                "a": str(a_run.output.refund_or_owed),
+                "a": str(a_refund_or_owed),
                 "b": str(b_refund_or_owed),
             },
         ]

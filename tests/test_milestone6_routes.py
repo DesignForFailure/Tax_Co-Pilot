@@ -89,6 +89,46 @@ def test_whatif_post_returns_comparison() -> None:
     assert "savings" in r.text.lower() or "Recommendation" in r.text
 
 
+# The recommendation and its figure are the difference between the two
+# Refund / Owed cards, not between the two tax cards. One person, 2024, wages
+# 30,000, age 20, full-time student, 4,000 of American opportunity expenses,
+# Form 8863 line 7 not met (earned income at least half of support).
+# Joint: 30,000 - 29,200 = 800, Tax Table 81; credit 2,500, of which 40% =
+# 1,000 is refunded and 81 of the rest brings the tax to 0: refund 1,000.
+# Separate: 30,000 - 14,600 = 15,400, Tax Table 1,619 and no education
+# credit: 1,619 owed. Filing jointly is better by 1,000 + 1,619 = 2,619; the
+# taxes differ by only 1,619.
+def test_whatif_filing_status_savings_is_the_refund_difference() -> None:
+    client = _client()
+    form = {
+        "csrf_token": CSRF,
+        "tax_year": "2024",
+        "scenario": "filing_status",
+        "filing_status": "mfj",
+        "community_allocated": "1",
+        "p_first": "Ann",
+        "p_last": "Lee",
+        "p_age": "20",
+        "p_student": "full",
+        "p_w2_0_wages": "30000",
+        "edu_0_student": "Ann",
+        "edu_0_expenses": "4000",
+        "aotc_support": "no",
+        "aotc_parent_alive": "yes",
+    }
+    r = client.post("/whatif", data=form)
+    assert r.status_code == 200
+    results = r.text.split('id="comparison-results"')[1]
+    cards = " ".join(results.split("Recommendation:")[0].split())
+    assert 'MFJ — Federal Tax</div> <div class="value">$0</div>' in cards
+    assert 'MFS — Federal Tax</div> <div class="value">$1,619</div>' in cards
+    assert "+$1,000" in cards and "-$1,619" in cards
+    sentence = " ".join(results.split("Recommendation:")[1].split("</section>")[0].split())
+    assert sentence.startswith('<span class="text-accent">MFJ</span>')
+    assert "$2,619" in sentence
+    assert "$1,619" not in sentence
+
+
 def test_whatif_post_csrf_rejected() -> None:
     client = _client()
     form = dict(_BASE_FORM)

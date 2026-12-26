@@ -143,6 +143,60 @@ def test_what_if_separate_returns_keep_the_spouse_schedule_se() -> None:
     assert result.scenario_b.refund_or_owed == alone["refund_or_owed"] + wages["refund_or_owed"]
 
 
+# The comparison is decided by the refund or amount owed, not by the tax after
+# nonrefundable credits, which leaves out Form 8959. 2024, wages 195,003 and
+# 118,004, nothing withheld.
+# Joint: 313,007 - 29,200 = 283,807; 2,320 + 8,532 + 23,485 + 24% x 82,757 =
+# 54,198.68, so 54,199. Additional Medicare Tax (313,007 - 250,000) x 0.9% =
+# 567. Owed 54,766.
+# Separate: 180,403 -> 1,160 + 4,266 + 11,742.50 + 24% x 79,878 = 36,339.22,
+# so 36,339; 103,404 -> 17,168.50 + 24% x 2,879 = 17,859.46, so 17,859; total
+# 54,198, one dollar under the joint tax only because each return rounds on
+# its own. Additional Medicare Tax (195,003 - 125,000) x 0.9% = 630 on the
+# first return, none on the second. Owed 54,828.
+# The joint return is better by 62. The tax difference alone recommended
+# separate returns, "improving the outcome by" 1.
+def test_what_if_recommends_by_the_amount_owed_not_the_tax() -> None:
+    joint = make(
+        2024,
+        "mfj",
+        195003,
+        spouse={"w2s": [W2Data(wages=Decimal(118004))]},
+        community_income_allocated=True,
+    )
+    result = WhatIfEngine(PACKS[2024]).compare_filing_status(joint)
+    assert result.scenario_a.total_tax == 54199
+    assert result.scenario_b.total_tax == 54198
+    assert result.scenario_a.refund_or_owed == -54766
+    assert result.scenario_b.refund_or_owed == -54828
+    assert result.recommendation == "mfj"
+    assert result.savings == 62
+
+
+# Separate returns are still recommended when they leave less to pay. 2024,
+# wages 50,000 and 22,000; the second spouse put 2,000 into a retirement plan.
+# Joint: 72,000 - 29,200 = 42,800, Tax Table 4,675; saver's credit 10% x 2,000
+# = 200 (AGI over 50,000, up to 76,500). Owed 4,475.
+# Separate: 35,400 -> Tax Table 4,019; 7,400 -> Tax Table 743, less a saver's
+# credit of 50% x 2,000 (AGI up to 23,000) limited to that tax. Owed 4,019.
+def test_what_if_recommends_separate_returns_when_they_owe_less() -> None:
+    joint = make(
+        2024,
+        "mfj",
+        50000,
+        spouse={
+            "w2s": [W2Data(wages=Decimal(22000))],
+            "retirement_savings_contributions": Decimal(2000),
+        },
+        community_income_allocated=True,
+    )
+    result = WhatIfEngine(PACKS[2024]).compare_filing_status(joint)
+    assert result.scenario_a.refund_or_owed == -4475
+    assert result.scenario_b.refund_or_owed == -4019
+    assert result.recommendation == "mfs"
+    assert result.savings == 456
+
+
 # ─── Entering boxes 3 and 7 ──────────────────────────────────
 
 

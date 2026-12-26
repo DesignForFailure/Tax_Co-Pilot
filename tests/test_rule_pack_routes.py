@@ -5,15 +5,24 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Generator
+from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import IO
 
 import pytest
 import yaml as _yaml
+from starlette.datastructures import FormData
 from starlette.testclient import TestClient
 
-from app.route_helpers.form_parsing import MAX_RULE_TEXT, MAX_TEXT
+from app.route_helpers.db_state import load_latest_run
+from app.route_helpers.form_parsing import MAX_RULE_TEXT, MAX_TEXT, parse_rule_form
 from app.services.database import init_db
+from app.services.rule_pack_editor import (
+    _FORM_COMMON_KEYS,
+    _FORM_TYPE_KEYS,
+    _keep_unedited_settings,
+)
 from main import app
 
 CSRF = "test-csrf-token"
@@ -499,6 +508,334 @@ def test_shipped_rule_with_a_long_description_saves_unchanged(
     stored = _shipped_rule(RULE_PACKS / pack / variant / "rules.yaml", rule_id)
     assert stored["description"] == shipped["description"]
     assert stored["expression"] == shipped["expression"]
+
+
+def _as_the_form_saves_it(rule: dict[str, object]) -> dict[str, object]:
+    """A shipped rule as an unchanged save from the form must store it.
+
+    The form rewrites one thing: a matrix key written as a bare string
+    (``- input.filing_status``) comes back as ``{"ref": ...}``, which is the
+    only shape its key fields can post and which the loader reads the same
+    way. Everything else has to be stored exactly as shipped.
+    """
+    if rule.get("type") != "matrix_lookup":
+        return rule
+    keys = rule["keys"]
+    assert isinstance(keys, list)
+    return {**rule, "keys": [{"ref": key} if isinstance(key, str) else key for key in keys]}
+
+
+# The form has no control for a rule's rounding or for a bracket table's
+# tax_table option, so a save has to carry them over: without them the engine
+# falls back to two decimal places, half up, and the return changes.
+@pytest.fixture
+def _libyaml(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read and write YAML with libyaml where PyYAML was built with it.
+
+    Every save parses and rewrites the whole pack several times, and with
+    PyYAML's pure-Python reader the 209 saves of the federal pack take three
+    minutes. libyaml builds the same objects, and the test compares the
+    stored pack as parsed YAML, so only the running time differs. Without
+    libyaml the test runs unpatched.
+    """
+    loader = getattr(_yaml, "CSafeLoader", None)
+    dumper = getattr(_yaml, "CSafeDumper", None)
+    if loader is None or dumper is None:
+        return
+
+    def safe_load(stream: str | bytes | IO[str] | IO[bytes]) -> object:
+        return _yaml.load(stream, Loader=loader)
+
+    def safe_dump(
+        data: object,
+        stream: IO[str] | None = None,
+        *,
+        default_flow_style: bool | None = False,
+        sort_keys: bool = True,
+        allow_unicode: bool | None = None,
+    ) -> str | None:
+        text: str = _yaml.dump(
+            data,
+            Dumper=dumper,
+            default_flow_style=default_flow_style,
+            sort_keys=sort_keys,
+            allow_unicode=allow_unicode,
+        )
+        if stream is None:
+            return text
+        stream.write(text)
+        return None
+
+    monkeypatch.setattr(_yaml, "safe_load", safe_load)
+    monkeypatch.setattr(_yaml, "safe_dump", safe_dump)
+
+
+@pytest.mark.usefixtures("_libyaml")
+@pytest.mark.parametrize(
+    ("pack", "rules_file"),
+    [
+        ("federal/2024", "federal_2024_rules.yaml"),
+        ("state/NY/2024", "state_NY_2024_rules.yaml"),
+    ],
+)
+def test_every_shipped_rule_saves_unchanged_from_the_editor_form(
+    pack: str, rules_file: str
+) -> None:
+    c = _client()
+    jurisdiction, year = pack.removeprefix("state/").split("/")
+    shipped = _yaml.safe_load((RULE_PACKS / pack / rules_file).read_text())
+    resp = c.post(
+        f"/rule-packs/{jurisdiction}/{year}/standard/clone",
+        data={"csrf_token": CSRF, "custom_name": "save_all"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    variant = str(resp.headers["location"]).rstrip("/").split("/")[-1]
+
+    types_saved: set[str] = set()
+    for rule in shipped["rules"]:
+        url = f"/rule-packs/{jurisdiction}/{year}/{variant}/rules/{rule['id']}"
+        page = c.get(url)
+        assert page.status_code == 200, rule["id"]
+        form = _EditorForm()
+        form.feed(page.text)
+        saved = c.post(url, data={**form.fields, "csrf_token": CSRF}, follow_redirects=False)
+        if rule["type"] == "eic_table":
+            # The form has no section for this type; the save is refused and
+            # says so, which leaves the rule as shipped.
+            assert saved.status_code == 200, rule["id"]
+            assert "which the form editor cannot edit" in saved.text
+            continue
+        assert saved.status_code == 303, f"{rule['id']}: {saved.text}"
+        types_saved.add(str(rule["type"]))
+
+    stored = _yaml.safe_load((RULE_PACKS / pack / variant / "rules.yaml").read_text())
+    assert stored["constants"] == shipped["constants"]
+    assert [rule["id"] for rule in stored["rules"]] == [rule["id"] for rule in shipped["rules"]]
+    changed = [
+        after["id"]
+        for before, after in zip(shipped["rules"], stored["rules"], strict=True)
+        if after != _as_the_form_saves_it(before)
+    ]
+    assert changed == []
+    assert {"sum", "formula", "lookup", "bracket_table"} <= types_saved
+    if jurisdiction == "federal":
+        assert "matrix_lookup" in types_saved
+
+
+# Form 8863 (2024) line 17: "divide line 15 by line 16. Enter the result as a
+# decimal (rounded to at least three places)". Single, modified AGI 86,670:
+# (90,000 - 86,670) / 10,000 = 0.333; line 18 = 1,000 x 0.333 = 333. Taxable
+# income 86,670 - 14,600 = 72,070, Tax Table 10,910; 10,910 - 333 = 10,577.
+# Saved without its three-place rounding the ratio is 0.33 and the credit 330.
+def test_unchanged_save_of_the_education_ratio_keeps_the_credit() -> None:
+    c = _client()
+    variant = _clone(c, "edu_ratio")
+    url = f"/rule-packs/federal/2024/{variant}/rules/fed.2024.credits.edu.ratio"
+    page = c.get(url)
+    assert page.status_code == 200
+    form = _EditorForm()
+    form.feed(page.text)
+    saved = c.post(url, data={**form.fields, "csrf_token": CSRF}, follow_redirects=False)
+    assert saved.status_code == 303, saved.text
+
+    for pack_variant in ("standard", variant):
+        calculated = c.post(
+            "/calculate",
+            data={
+                "csrf_token": CSRF,
+                "tax_year": "2024",
+                "filing_status": "single",
+                "pack_variant": pack_variant,
+                "p_first": "Ann",
+                "p_last": "Lee",
+                "p_age": "40",
+                "p_w2_0_wages": "86670",
+                "llc_expenses": "5000",
+            },
+            follow_redirects=False,
+        )
+        assert calculated.status_code == 303, calculated.text
+        run = load_latest_run()
+        assert run is not None
+        values = {node.rule_id: node.result["value"] for node in run.trace}
+        assert Decimal(str(values["fed.2024.credits.edu.ratio"])) == Decimal("0.333")
+        assert Decimal(str(values["fed.2024.credits.edu.llc"])) == Decimal("333")
+        assert run.output.tax_before_credits == Decimal("10910")
+        assert run.output.federal_tax == Decimal("10577")
+
+
+# Rounding says how a line is written (whole dollars, a three-place ratio),
+# not how it is figured, and the form cannot re-enter it: it follows the rule
+# into another type that rounds. A bracket table's tax_table option means
+# nothing to another type and is left behind.
+def test_changing_the_type_in_the_form_keeps_rounding_and_drops_type_settings() -> None:
+    c = _client()
+    variant = _clone(c, "type_change")
+    rule_id = "fed.2024.tax.other_taxes"
+    before = _read_rule(variant, rule_id)
+    assert before["type"] == "sum"
+    assert (before["rounding"], before["rounding_precision"]) == ("ROUND_HALF_UP", 0)
+    r = c.post(
+        f"/rule-packs/federal/2024/{variant}/rules/{rule_id}",
+        data={
+            "csrf_token": CSRF,
+            "rule_id": rule_id,
+            "rule_type": "formula",
+            "description": str(before["description"]),
+            "form_line": str(before["form_line"]),
+            "expression": "se + niit + medicare",
+            "input_name_0": "se",
+            "input_type_0": "ref",
+            "input_value_0": "fed.2024.se.total",
+            "input_name_1": "niit",
+            "input_type_1": "ref",
+            "input_value_1": "fed.2024.niit.final",
+            "input_name_2": "medicare",
+            "input_type_2": "ref",
+            "input_value_2": "fed.2024.addl_medicare.final",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303, r.text
+    after = _read_rule(variant, rule_id)
+    assert after["type"] == "formula"
+    assert (after["rounding"], after["rounding_precision"]) == ("ROUND_HALF_UP", 0)
+
+    tax_rule = "fed.2024.tax.brackets"
+    assert "tax_table" in _read_rule(variant, tax_rule)
+    r = c.post(
+        f"/rule-packs/federal/2024/{variant}/rules/{tax_rule}",
+        data={
+            "csrf_token": CSRF,
+            "rule_id": tax_rule,
+            "rule_type": "formula",
+            "description": "Flat tax",
+            "expression": "income * rate",
+            "input_name_0": "income",
+            "input_type_0": "ref",
+            "input_value_0": "fed.2024.taxable_income",
+            "input_name_1": "rate",
+            "input_type_1": "literal",
+            "input_value_1": "0.10",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303, r.text
+    flat = _read_rule(variant, tax_rule)
+    assert set(flat) == {
+        "id",
+        "type",
+        "description",
+        "expression",
+        "inputs",
+        "rounding",
+        "rounding_precision",
+    }
+
+    # A lookup does not round, so it takes no rounding keys with it.
+    r = c.post(
+        f"/rule-packs/federal/2024/{variant}/rules/{rule_id}",
+        data={
+            "csrf_token": CSRF,
+            "rule_id": rule_id,
+            "rule_type": "lookup",
+            "description": "Lookup",
+            "lookup_table": "constants.standard_deduction",
+            "lookup_key_ref": "input.filing_status",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303, r.text
+    assert set(_read_rule(variant, rule_id)) == {"id", "type", "description", "table", "key"}
+
+
+# The save keeps every stored key the form does not write for the rule's type,
+# so the two lists must agree: a field added to the form but not to the list
+# would be merged back after the user cleared it.
+@pytest.mark.parametrize("rule_type", ["sum", "formula", "lookup", "bracket_table", "matrix_lookup"])
+def test_the_save_replaces_exactly_the_keys_the_form_writes(rule_type: str) -> None:
+    posted = FormData(
+        {
+            "rule_id": "fed.2024.example",
+            "rule_type": rule_type,
+            "description": "Example",
+            "form_line": "Line 1",
+            "sum_item_0": "input.w2.wages",
+            "expression": "x",
+            "input_name_0": "x",
+            "input_type_0": "ref",
+            "input_value_0": "input.w2.wages",
+            "lookup_table": "constants.standard_deduction",
+            "lookup_key_ref": "input.filing_status",
+            "bracket_input_ref": "fed.2024.taxable_income",
+            "bracket_key_ref": "input.filing_status",
+            "bracket_single_0_lower": "0",
+            "bracket_single_0_upper": "",
+            "bracket_single_0_rate": "0.10",
+            "matrix_key_0": "input.filing_status",
+            "matrix_key_1": "fed.2024.credits.eic.num_children",
+            "matrix_col_0": "0",
+            "matrix_row_0_key": "single",
+            "matrix_cell_0_0": "1",
+        }
+    )
+    assert set(parse_rule_form(posted)) == _FORM_COMMON_KEYS | _FORM_TYPE_KEYS[rule_type]
+
+
+def test_a_key_the_form_does_not_know_stays_until_the_type_changes() -> None:
+    stored = {
+        "id": "fed.2024.example",
+        "description": "Example",
+        "form_line": "Line 1",
+        "type": "formula",
+        "expression": "x",
+        "inputs": {"x": {"ref": "input.w2.wages"}},
+        "rounding": "ROUND_UP",
+        "rounding_precision": 3,
+        "reviewed_by": "hand-written pack",
+    }
+    posted = {
+        "id": "fed.2024.example",
+        "type": "formula",
+        "description": "Example, reworded",
+        "expression": "x + 0",
+        "inputs": {"x": {"ref": "input.w2.wages"}},
+    }
+    saved = _keep_unedited_settings(stored, posted)
+    # The cleared form line goes; the three keys with no control stay, and the
+    # stored key order is kept.
+    assert saved == {
+        "id": "fed.2024.example",
+        "description": "Example, reworded",
+        "type": "formula",
+        "expression": "x + 0",
+        "inputs": {"x": {"ref": "input.w2.wages"}},
+        "rounding": "ROUND_UP",
+        "rounding_precision": 3,
+        "reviewed_by": "hand-written pack",
+    }
+    assert list(saved) == [key for key in stored if key != "form_line"]
+
+    as_sum = {
+        "id": "fed.2024.example",
+        "type": "sum",
+        "description": "Example",
+        "inputs": {"items": {"ref": "input.w2.wages"}},
+    }
+    assert _keep_unedited_settings(stored, as_sum) == {
+        **as_sum,
+        "rounding": "ROUND_UP",
+        "rounding_precision": 3,
+    }
+    as_lookup = {
+        "id": "fed.2024.example",
+        "type": "lookup",
+        "description": "Example",
+        "table": "constants.standard_deduction",
+        "key": {"ref": "input.filing_status"},
+    }
+    assert _keep_unedited_settings(stored, as_lookup) == as_lookup
 
 
 def test_every_shipped_rule_fits_the_editor_limits() -> None:
