@@ -9,7 +9,8 @@
         <h1 class="page-title">Compare MFJ and MFS from a single guided page.</h1>
         <p class="page-subtitle">
             This workflow mirrors the main calculation page, but it keeps the comparison results close to the form so
-            you can revise assumptions and rerun the scenario without losing context.
+            you can revise assumptions and rerun the scenario without losing context. Both sides of a comparison are
+            federal returns: state income tax is not compared.
         </p>
     </div>
     <div class="action-row">
@@ -42,10 +43,13 @@
 <div class="notice notice-error">
     <h2 class="heading-danger">Cannot Compare This Scenario Yet</h2>
     <p>{{ error }}</p>
+    {% if posted %}
+    <p>Your entries are kept in the form below: correct them there and submit again. The browser's Back button can lose added W-2, 1099 and student rows.</p>
+    {% endif %}
 </div>
 {% endif %}
 
-<form method="POST" action="/whatif">
+<form method="POST" action="/whatif"{% if posted %} data-posted='{{ posted | tojson }}'{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
     <div class="card section-anchor" id="whatif-filing">
@@ -67,14 +71,14 @@
                 </select>
             </div>
             <div>
-                <label>Filing Status (combat pay scenario)</label>
+                <label>Filing Status</label>
                 <select name="filing_status">
                     <option value="mfj" selected>Married Filing Jointly</option>
                     <option value="single">Single</option>
                     <option value="hoh">Head of Household</option>
                     <option value="qss">Qualifying Surviving Spouse</option>
                 </select>
-                <p class="field-hint">Ignored by the MFJ vs MFS comparison, which runs both statuses.</p>
+                <p class="field-hint">EITC combat pay election: the status of the return that is compared. MFJ vs MFS: both statuses are always run, and this choice decides only who is compared. Married Filing Jointly compares two spouses, also when the Spouse section is blank; most entries made once for the household (dependents, adjustments, other income, loss carryovers, itemized deductions, payments) are then refused, because the page does not ask which spouse they belong to. If only one of you has anything to enter, leave the whole Spouse section blank, names included, and choose any other status here: the joint return is then compared with that one spouse's separate return, which gets every household entry, so use this only if all of them are that spouse's. Nothing about the other spouse can be entered this way (65 or older, blind, ID type), and that spouse's own separate return is not figured. For 2021, check the recovery rebate credit and the advance child tax credit by hand: the other spouse is left out of the rebate on both sides, and the whole payment received is counted against the one separate return.</p>
             </div>
         </div>
     </div>
@@ -90,7 +94,8 @@
 
     <div class="card">
         <label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state: the amounts entered for each spouse are already what belongs on a separate return</label>
-        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
+        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). A foster parent counts only if an authorized placement agency or a court order placed you with them. (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> Our main home was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty</label></div>
     </div>
 
     <div class="card section-anchor" id="whatif-primary">
@@ -108,7 +113,10 @@
         </div>
         <div class="form-row">
             <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
-            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child; refundable American opportunity credit at ages 19 to 23)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+        </div>
+        <div class="form-row">
+            <div><label>Taxpayer ID Type</label><select name="p_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select><p class="field-hint">Choose ITIN if one was applied for on or before the due date of the return (including extensions) and the IRS issues it from that application: it counts as issued on time (Schedule 8812 instructions; Pub. 970, chapter 2). None yet means no SSN or ITIN by that date.</p></div>
         </div>
 
         <div class="section-header">
@@ -123,8 +131,9 @@
                     <div><label>Wages (Box 1)</label><input type="text" name="p_w2_0_wages" placeholder="85000"></div>
                     <div><label>Federal Withheld (Box 2)</label><input type="text" name="p_w2_0_federal_withheld" placeholder="12000"></div>
                 </div>
-                <div class="form-row">
+                <div class="form-row-3">
                     <div><label>Social Security Wages (Box 3)</label><input type="text" name="p_w2_0_ss_wages" placeholder="Blank = Box 1"></div>
+                    <div><label>Social Security Tax Withheld (Box 4)</label><input type="text" name="p_w2_0_ss_withheld" placeholder="5270"></div>
                     <div><label>Social Security Tips (Box 7)</label><input type="text" name="p_w2_0_ss_tips" placeholder="0"></div>
                 </div>
                 <div class="form-row">
@@ -193,6 +202,9 @@
         <div class="form-row">
             <div><label><input type="checkbox" name="s_active" value="1"> Active duty military</label></div>
             <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="s_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+        </div>
+        <div class="form-row">
+            <div><label>Taxpayer ID Type</label><select name="s_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select><p class="field-hint">Choose ITIN if one was applied for on or before the due date of the return (including extensions) and the IRS issues it from that application: it counts as issued on time (Schedule 8812 instructions; Pub. 970, chapter 2). None yet means no SSN or ITIN by that date.</p></div>
         </div>
 
         <div class="section-header">
@@ -291,11 +303,19 @@
             <div><label>Qualifying Persons for Dependent Care (Form 2441)</label><input type="number" name="care_persons" value="0" min="0" max="20"></div>
             <div><label>Dependent Care Expenses Paid</label><input type="text" name="care_expenses" placeholder="0"></div>
         </div>
+        <div class="section-header">
+            <h3>2021 only: child tax credit and recovery rebate</h3>
+        </div>
+        <div class="form-row-3">
+            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
+            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
+            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021; 0 if none"></div>
+        </div>
     </div>
 
     <div class="card section-anchor" id="whatif-education">
         <h2>Education Credits (Form 8863)</h2>
-        <p class="text-dim text-sm u-mb-12">American Opportunity Credit: enter qualified expenses per eligible student (first 4 years of postsecondary education). Lifetime Learning: one combined amount per return.</p>
+        <p class="text-dim text-sm u-mb-12">American Opportunity Credit: enter qualified expenses per eligible student (first 4 years of postsecondary education). Lifetime Learning: one combined amount per return. The student must be you, your spouse on a joint return, or a dependent you claim and have counted under Dependents. Leave out the expenses of a student who had no SSN, ITIN or ATIN by the due date of the return (including extensions).</p>
         <div class="section-header">
             <h3>AOTC Students</h3>
             <button type="button" class="btn btn-sm btn-outline" data-add-row="edu">+ Add Student</button>
@@ -304,12 +324,12 @@
         <div class="form-row">
             <div><label>Lifetime Learning Expenses (per return)</label><input type="text" name="llc_expenses" placeholder="0"></div>
         </div>
-        <div><label><input type="checkbox" name="no_us_home" value="1"> Our main home was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty</label></div>
-        <div class="form-row-3">
-            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
-            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
-            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021; 0 if none"></div>
+        <div class="section-header">
+            <h3>Under 24 and not filing jointly: refundable American opportunity credit (Form 8863 line 7)</h3>
         </div>
+        <p class="text-dim text-sm u-mb-12">Answer these only if you claim the American opportunity credit, were under 24 at the end of the year and are not filing a joint return. The app also uses your Age at Year End and, at ages 19 to 23, your Student answer (Full-time: enrolled full-time during any part of 5 calendar months, or in a full-time on-farm training course). If you were under 18, or 18 to 23 with earned income under half of your support (and, from 19, a full-time student), and a parent was alive, and the return is not joint, none of the credit is refunded: all of it can only reduce your tax. Born on January 1? You count as one year older at the end of the year (Form 8615 instructions, "Certain January 1 birthdays"), so enter that age under Age at Year End.</p>
+        <div><label>Was your earned income less than half of your support? Needed at ages 18 to 23</label><select name="aotc_support"><option value="">Not answered</option><option value="no">No, half or more</option><option value="yes">Yes, less than half</option></select><p class="field-hint">Earned income: wages, salaries, professional fees and other pay for work you actually did, including the part of a scholarship or fellowship that is pay for teaching, research or other services required to get it. Pay from a corporation counts only up to a reasonable allowance for your work, not any part that is really a distribution of its earnings or profits. In a business where both your work and capital produce the income, count a reasonable allowance for your work, at most 30% of your share of the net profit after the deduction for one-half of self-employment tax; if capital is not a factor, the 30% limit does not apply. Support: food, shelter, clothing, medical and dental care, education and the like, from you, your parents and anyone else, at what was paid for it (fair market value for lodging or property). A scholarship is not support if you were a full-time student.</p></div>
+        <div><label>Was at least one of your parents alive at the end of the year? Needed under age 24</label><select name="aotc_parent_alive"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
     </div>
 
     <div class="card section-anchor" id="whatif-payments">
@@ -344,7 +364,7 @@
             <div class="value">${{ "{:,.0f}".format(comparison.scenario_a.total_tax) }}</div>
         </div>
         <div class="summary-item">
-            <div class="label">{{ comparison.scenario_a.scenario_name|upper }} — Refund / Owed</div>
+            <div class="label">{{ comparison.scenario_a.scenario_name|upper }} — Federal Refund / Owed</div>
             <div class="value {% if comparison.scenario_a.refund_or_owed >= 0 %}positive{% else %}negative{% endif %}">
                 {% if comparison.scenario_a.refund_or_owed >= 0 %}
                     +${{ "{:,.0f}".format(comparison.scenario_a.refund_or_owed) }}
@@ -358,7 +378,7 @@
             <div class="value">${{ "{:,.0f}".format(comparison.scenario_b.total_tax) }}</div>
         </div>
         <div class="summary-item">
-            <div class="label">{{ comparison.scenario_b.scenario_name|upper }} — Refund / Owed</div>
+            <div class="label">{{ comparison.scenario_b.scenario_name|upper }} — Federal Refund / Owed</div>
             <div class="value {% if comparison.scenario_b.refund_or_owed >= 0 %}positive{% else %}negative{% endif %}">
                 {% if comparison.scenario_b.refund_or_owed >= 0 %}
                     +${{ "{:,.0f}".format(comparison.scenario_b.refund_or_owed) }}
@@ -390,12 +410,23 @@
     </div>
 
     <div class="notice notice-info u-mt-20">
+        {% if comparison.savings == 0 %}
+        <h2>No Federal Difference</h2>
+        <p>
+            The federal outcome is the same either way:
+            <strong>{{ comparison.scenario_a.scenario_name|upper }}</strong> and
+            <strong>{{ comparison.scenario_b.scenario_name|upper }}</strong>
+            give the same federal refund or amount owed.
+        </p>
+        {% else %}
         <h2>Recommendation: <span class="text-accent">{{ comparison.recommendation.upper() }}</span></h2>
         <p>
-            Choosing <strong>{{ comparison.recommendation.upper() }}</strong> improves the outcome by
+            Choosing <strong>{{ comparison.recommendation.upper() }}</strong> improves the federal outcome by
             <strong class="positive">${{ "{:,.0f}".format(comparison.savings) }}</strong>
             compared to the other option.
         </p>
+        {% endif %}
+        <p>Federal returns only: state income tax is not figured for either choice, and W-2 boxes 15 to 17 are not used here. A state return can change which choice is better.</p>
     </div>
 </section>
 {% endif %}

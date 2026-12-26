@@ -582,7 +582,13 @@ Two paths exist for authors who prefer not to hand-edit YAML:
   engine `input.*` namespace, and (for state packs) the federal rule IDs
   for that year. Every save is validated with `RulePack.load()` before it
   touches disk. Matrices with more than two dimensions remain
-  export-edit-reimport territory.
+  export-edit-reimport territory. The forms have no fields for `rounding`,
+  `rounding_precision` or a bracket table's `tax_table` option: a save keeps
+  them, and every other key the form does not write, as the rule already
+  has them, and a rule added in the form rounds to cents (whole dollars for
+  a bracket table) until they are set in the YAML. Changing a rule's type
+  in the form keeps its rounding settings when the new type rounds (`sum`,
+  `formula`, `bracket_table`) and drops the other unposted keys.
 
 ### The AI Authoring Assistant
 

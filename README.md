@@ -209,9 +209,10 @@ Tax Co-Pilot is **stable** (1.0.x). The application compatibility promise descri
 ### Current Scope
 
 - Tax years 2021 through 2025 with federal 1040-style calculations
-- W-2 (incl. Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B, 1099-NEC, and SSA-1099 income support
-- Preferential LTCG/qualified-dividend rates, self-employment tax, Social Security taxability, and capital-loss carryover
-- Credits and surtaxes: EITC (with the combat pay election), CTC + refundable ACTC + ODC, education credits, dependent care, NIIT, Additional Medicare Tax (Form 8959 incl. Part IV withholding), age-65+/blind deductions, military provisions
+- W-2 (incl. Social Security Boxes 3, 4 and 7 and Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B and 1099-NEC income support
+- Preferential LTCG/qualified-dividend rates, self-employment tax, and capital-loss carryover
+- Social Security taxability (SSA-1099) in the engine only: the web pages and the CSV import have no field for benefits, so a return with benefits cannot be entered in the app yet
+- Credits and surtaxes: EITC (with the combat pay election), CTC + refundable ACTC (incl. Schedule 8812 Part II-B for 2022-2025) + ODC, education credits, dependent care, NIIT, Additional Medicare Tax (Form 8959 incl. Part IV withholding), age-65+/blind deductions, military provisions
 - Withholding and estimated payments
 - Two-person filing (MFJ / MFS / Single / HoH / QSS)
 - 15 state packs: GA, CA, NY, PA, IL, NC (with dependent exemptions, state credits, NYC/Yonkers city tax, and the NY recapture) plus 9 no-income-tax stubs
@@ -505,16 +506,19 @@ Tax_Co-Pilot/
     ├── test_additional_medicare.py
     ├── test_additional_standard_deduction.py
     ├── test_ai_prompt.py
+    ├── test_aotc_under_24.py
     ├── test_authoring_e2e.py
     ├── test_calculate_name_validation.py
     ├── test_calculator_resolve_ref.py
     ├── test_capital_loss_carryover.py
+    ├── test_care_claimable_filer.py
     ├── test_chain_integrity.py
     ├── test_constants_editor.py
     ├── test_data_mgmt.py
     ├── test_deep_review_fixes.py
     ├── test_crosscheck_script.py
     ├── test_dependent_care.py
+    ├── test_earned_income_after_se_deduction.py
     ├── test_edge_cases.py
     ├── test_education_credits.py
     ├── test_encoding_guard.py
@@ -526,6 +530,7 @@ Tax_Co-Pilot/
     ├── test_error_paths.py
     ├── test_error_text_leaks.py
     ├── test_federal_corrections.py
+    ├── test_final_review.py
     ├── test_forms.py
     ├── test_golden.py
     ├── test_golden2.py
@@ -535,6 +540,7 @@ Tax_Co-Pilot/
     ├── test_legal_notice.py
     ├── test_historical_federal.py
     ├── test_independent_check.py
+    ├── test_ira_appendix_b.py
     ├── test_logging.py
     ├── test_ltcg_rates.py
     ├── test_matrix_lookup.py
@@ -550,16 +556,21 @@ Tax_Co-Pilot/
     ├── test_ny_recapture.py
     ├── test_parse_money.py
     ├── test_paste_import.py
+    ├── test_posted_form_echo.py
     ├── test_rotate_key_atomic.py
     ├── test_rotate_key_indeterminate.py
+    ├── test_rotate_key_refused_key.py
     ├── test_route_coverage.py
     ├── test_security_hardening.py
     ├── test_rule_pack_editor.py
     ├── test_rule_pack_routes.py
     ├── test_schedule_8812.py
+    ├── test_schedule_8812_part_iib.py
     ├── test_schedule_se_per_person.py
     ├── test_se_tax.py
     ├── test_services_hardening.py
+    ├── test_social_security_worksheet.py
+    ├── test_stale_custom_pack.py
     ├── test_state_ca_ny.py
     ├── test_state_corrections.py
     ├── test_state_credits.py
@@ -567,7 +578,8 @@ Tax_Co-Pilot/
     ├── test_state_expansion.py
     ├── test_state_pa_il_nc.py
     ├── test_unlock_page.py
-    └── test_web_hardening.py
+    ├── test_web_hardening.py
+    └── test_whatif_household_fields.py
 ```
 
 ---

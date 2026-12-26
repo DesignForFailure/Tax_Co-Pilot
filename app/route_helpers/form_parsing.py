@@ -29,6 +29,11 @@ from app.models.domain import (
 )
 
 MAX_TEXT = 200
+# Rule descriptions and formula expressions in the shipped packs run past
+# MAX_TEXT (up to 451 and 235 characters). The rule editor must be able to
+# save back what it loaded, with room left to add to it.
+MAX_RULE_TEXT = 1000
+MAX_FIELD_NAME = 128
 MAX_INDEXED_ENTRIES = 50
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_RESTORE_BYTES = 100 * 1024 * 1024
@@ -84,12 +89,31 @@ def sanitize_filename(raw: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "", raw)
 
 
-def form_str(fd: Mapping[str, object], key: str, default: str = "") -> str:
-    """Extract a trimmed string from form data bounded to MAX_TEXT."""
+def form_str(
+    fd: Mapping[str, object], key: str, default: str = "", *, max_len: int = MAX_TEXT
+) -> str:
+    """Extract a trimmed string from form data bounded to ``max_len``."""
     raw = str(fd.get(key, default) or default).strip()
-    if len(raw) > MAX_TEXT:
-        raise ValueError(f"{key} exceeds {MAX_TEXT} characters")
+    if len(raw) > max_len:
+        raise ValueError(f"{key} exceeds {max_len} characters")
     return raw
+
+
+def posted_form_values(fd: FormData) -> dict[str, str]:
+    """Return the posted text fields so a re-rendered form can show them again.
+
+    The CSRF token is left out: the page gets a fresh one and the old one
+    must not be readable from the markup. A value longer than MAX_TEXT is
+    left out too: it was refused for its length and no field takes more, so
+    echoing it would only let one request inflate the page.
+    """
+    posted: dict[str, str] = {}
+    for key, value in fd.multi_items():
+        if key == "csrf_token" or not isinstance(value, str):
+            continue
+        if len(key) <= MAX_FIELD_NAME and len(value) <= MAX_TEXT:
+            posted[key] = value
+    return posted
 
 
 def form_money(fd: Mapping[str, object], key: str, default: str = "0") -> Decimal:
@@ -101,7 +125,7 @@ def parse_rule_form(fd: FormData) -> dict[str, Any]:
     """Parse the rule editor form into a rule dictionary."""
     rule_id = form_str(fd, "rule_id")
     rule_type = form_str(fd, "rule_type")
-    description = form_str(fd, "description")
+    description = form_str(fd, "description", max_len=MAX_RULE_TEXT)
     form_line = form_str(fd, "form_line")
 
     rule: dict[str, Any] = {
@@ -142,7 +166,7 @@ def parse_rule_form(fd: FormData) -> dict[str, Any]:
         rule["inputs"] = {"items": items}
 
     elif rule_type == "formula":
-        rule["expression"] = form_str(fd, "expression")
+        rule["expression"] = form_str(fd, "expression", max_len=MAX_RULE_TEXT)
         inputs: dict[str, Any] = {}
         idx = 0
         while True:
@@ -441,7 +465,7 @@ def collect_indices(fd: FormData, prefix: str) -> list[int]:
         # Bound the length before the regex runs: IDX_RE's lazy prefix group
         # can backtrack superlinearly, and form-field *names* are attacker-
         # controlled and otherwise unbounded (MAX_TEXT only caps values).
-        if key.startswith(prefix_under) and len(key) <= 128:
+        if key.startswith(prefix_under) and len(key) <= MAX_FIELD_NAME:
             match = IDX_RE.fullmatch(key)
             if match and match.group(1) == prefix:
                 idx = int(match.group(2))
@@ -465,6 +489,7 @@ def parse_w2s(fd: FormData, prefix: str) -> list[W2Data]:
         medicare_withheld = form_money(fd, f"{base}_medicare_withheld")
         ss_wages = _optional_money(fd, f"{base}_ss_wages")
         ss_tips = _optional_money(fd, f"{base}_ss_tips")
+        ss_withheld = _optional_money(fd, f"{base}_ss_withheld")
         if (
             wages == 0
             and withheld == 0
@@ -474,6 +499,7 @@ def parse_w2s(fd: FormData, prefix: str) -> list[W2Data]:
             and medicare_withheld == 0
             and not ss_wages
             and not ss_tips
+            and not ss_withheld
             and not employer
             and not state
         ):
@@ -487,6 +513,7 @@ def parse_w2s(fd: FormData, prefix: str) -> list[W2Data]:
                 medicare_tax=medicare_withheld,
                 social_security_wages=ss_wages,
                 tips=ss_tips,
+                social_security_tax=ss_withheld,
                 state=state,
                 state_wages=state_wages,
                 state_withheld=state_withheld,
@@ -608,6 +635,11 @@ def _form_count(fd: FormData, key: str, label: str) -> int:
 def _optional_money(fd: FormData, key: str) -> Decimal | None:
     """None when left blank, so "not stated" stays distinct from zero."""
     return form_money(fd, key) if str(fd.get(key, "") or "").strip() else None
+
+
+def _yes_no(fd: FormData, key: str) -> bool | None:
+    """None when the select is left on 'Not answered'."""
+    return {"yes": True, "no": False}.get(str(fd.get(key, "") or ""))
 
 
 def _situation_fields(fd: FormData, prefix: str) -> dict[str, Any]:
@@ -792,6 +824,12 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         llc_expenses=form_money(fd, "llc_expenses"),
         dependent_care_expenses=form_money(fd, "care_expenses"),
         dependent_care_qualifying_persons=care_persons,
+        dependent_care_disabled_persons=_form_count(
+            fd, "care_disabled_persons", "Disabled care persons"
+        ),
+        dependent_care_custodial_children=_form_count(
+            fd, "care_custodial_children", "Care children under the separated-parents rule"
+        ),
         nyc_full_year_resident=str(fd.get("nyc_resident", "")) == "1",
         yonkers_full_year_resident=str(fd.get("yonkers_resident", "")) == "1",
         ca_renter=str(fd.get("ca_renter", "")) == "1",
@@ -804,9 +842,9 @@ def parse_tax_input_from_form(fd: FormData, available_years: Sequence[int]) -> T
         lived_apart_last_6_months=str(fd.get("lived_apart_6", "")) == "1",
         can_be_claimed_as_dependent=str(fd.get("claimed_dependent", "")) == "1",
         dependency_not_claimed=str(fd.get("dependency_not_claimed", "")) == "1",
-        qualifying_child_of_another={"yes": True, "no": False}.get(
-            str(fd.get("qc_of_another", "") or "")
-        ),
+        qualifying_child_of_another=_yes_no(fd, "qc_of_another"),
+        earned_income_under_half_support=_yes_no(fd, "aotc_support"),
+        parent_alive_at_year_end=_yes_no(fd, "aotc_parent_alive"),
         eic_only_children=_form_count(fd, "eic_only_children", "EIC-only children"),
         qualifying_children_under_6=_form_count(
             fd, "children_under_6", "Children under 6"

@@ -283,6 +283,11 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.adjustments.sli_eligible",
         "fed.2024.adjustments.sli_magi",
         "fed.2024.adjustments.sli_ratio",
+        "fed.2024.adjustments.ira_agi_before_ss",
+        "fed.2024.adjustments.ira_ss_provisional",
+        "fed.2024.adjustments.ira_ss_lower",
+        "fed.2024.adjustments.ira_ss_upper",
+        "fed.2024.adjustments.ira_ss_taxable",
         "fed.2024.adjustments.ira_magi",
         "fed.2024.adjustments.ira_cov_lower",
         "fed.2024.adjustments.ira_cov_upper",
@@ -290,6 +295,12 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.adjustments.ira_sp_upper",
         "fed.2024.adjustments.ira_sp_rule",
         "fed.2024.adjustments.ira_compensation",
+        "fed.2024.adjustments.ira_primary_comp",
+        "fed.2024.adjustments.ira_spouse_comp",
+        "fed.2024.adjustments.ira_primary_lower",
+        "fed.2024.adjustments.ira_spouse_lower",
+        "fed.2024.adjustments.ira_primary_line5",
+        "fed.2024.adjustments.ira_spouse_line5",
         "fed.2024.adjustments.ira_primary_only",
         "fed.2024.adjustments.ira_primary_units",
         "fed.2024.adjustments.ira_primary",
@@ -331,6 +342,8 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.credits.care.spouse_required",
         "fed.2024.credits.care.persons_capped",
         "fed.2024.credits.care.dollar_cap",
+        "fed.2024.credits.care.earned_primary",
+        "fed.2024.credits.care.earned_spouse",
         "fed.2024.credits.care.earned_cap",
         "fed.2024.credits.care.eligible_expenses",
         "fed.2024.credits.care.agi_steps",
@@ -350,6 +363,7 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.credits.eic.tentative_elected",
         "fed.2024.deductions.additional_rate",
         "fed.2024.deductions.additional_standard",
+        "fed.2024.deductions.dependent_earned_income",
         "fed.2024.deductions.standard_total",
         "fed.2024.credits.odc.base",
         "fed.2024.credits.ctc.combined",
@@ -360,6 +374,14 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.credits.actc.earned_income",
         "fed.2024.credits.actc.phase_in",
         "fed.2024.credits.actc.final",
+        "fed.2024.credits.actc.three_children",
+        "fed.2024.credits.actc.payroll_taxes",
+        "fed.2024.credits.excess_ss.primary",
+        "fed.2024.credits.excess_ss.spouse",
+        "fed.2024.credits.excess_ss.total",
+        "fed.2024.credits.actc.part_iib",
+        "fed.2024.credits.actc.payroll_taxes_if_filled",
+        "fed.2024.credits.actc.blank_box_effect",
         "fed.2024.addl_medicare.threshold",
         "fed.2024.addl_medicare.wage_excess",
         "fed.2024.addl_medicare.se_threshold",
@@ -412,7 +434,7 @@ def test_immutable_run_has_snapshot_and_metadata() -> None:
     run = CalculationEngine(FED, inputs).run()
 
     assert run.input_snapshot.taxpayers[0].w2s[0].wages == Decimal("75000")
-    assert run.rule_pack_version == "2.1.0"
+    assert run.rule_pack_version == "2.2.0"
     assert len(run.rule_pack_checksum) == 64  # SHA-256 hex
 
 

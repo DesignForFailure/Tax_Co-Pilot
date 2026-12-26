@@ -36,13 +36,13 @@ CSRF = "test-csrf-token"
 def test_2023_pack_loads_correct_year() -> None:
     assert FED_2023.tax_year == 2023
     assert FED_2023.jurisdiction == "federal"
-    assert len(FED_2023.rules) == 188
+    assert len(FED_2023.rules) == 210
 
 
 def test_2024_pack_loads_correct_year() -> None:
     assert FED_2024.tax_year == 2024
     assert FED_2024.jurisdiction == "federal"
-    assert len(FED_2024.rules) == 188
+    assert len(FED_2024.rules) == 210
 
 
 # ─── 2023 Federal golden tests ───────────────────────────────
@@ -253,6 +253,11 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.adjustments.sli_eligible",
         "fed.2023.adjustments.sli_magi",
         "fed.2023.adjustments.sli_ratio",
+        "fed.2023.adjustments.ira_agi_before_ss",
+        "fed.2023.adjustments.ira_ss_provisional",
+        "fed.2023.adjustments.ira_ss_lower",
+        "fed.2023.adjustments.ira_ss_upper",
+        "fed.2023.adjustments.ira_ss_taxable",
         "fed.2023.adjustments.ira_magi",
         "fed.2023.adjustments.ira_cov_lower",
         "fed.2023.adjustments.ira_cov_upper",
@@ -260,6 +265,12 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.adjustments.ira_sp_upper",
         "fed.2023.adjustments.ira_sp_rule",
         "fed.2023.adjustments.ira_compensation",
+        "fed.2023.adjustments.ira_primary_comp",
+        "fed.2023.adjustments.ira_spouse_comp",
+        "fed.2023.adjustments.ira_primary_lower",
+        "fed.2023.adjustments.ira_spouse_lower",
+        "fed.2023.adjustments.ira_primary_line5",
+        "fed.2023.adjustments.ira_spouse_line5",
         "fed.2023.adjustments.ira_primary_only",
         "fed.2023.adjustments.ira_primary_units",
         "fed.2023.adjustments.ira_primary",
@@ -301,6 +312,8 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.care.spouse_required",
         "fed.2023.credits.care.persons_capped",
         "fed.2023.credits.care.dollar_cap",
+        "fed.2023.credits.care.earned_primary",
+        "fed.2023.credits.care.earned_spouse",
         "fed.2023.credits.care.earned_cap",
         "fed.2023.credits.care.eligible_expenses",
         "fed.2023.credits.care.agi_steps",
@@ -320,6 +333,7 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.eic.tentative_elected",
         "fed.2023.deductions.additional_rate",
         "fed.2023.deductions.additional_standard",
+        "fed.2023.deductions.dependent_earned_income",
         "fed.2023.deductions.standard_total",
         "fed.2023.credits.odc.base",
         "fed.2023.credits.ctc.combined",
@@ -330,6 +344,14 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.actc.earned_income",
         "fed.2023.credits.actc.phase_in",
         "fed.2023.credits.actc.final",
+        "fed.2023.credits.actc.three_children",
+        "fed.2023.credits.actc.payroll_taxes",
+        "fed.2023.credits.excess_ss.primary",
+        "fed.2023.credits.excess_ss.spouse",
+        "fed.2023.credits.excess_ss.total",
+        "fed.2023.credits.actc.part_iib",
+        "fed.2023.credits.actc.payroll_taxes_if_filled",
+        "fed.2023.credits.actc.blank_box_effect",
         "fed.2023.addl_medicare.threshold",
         "fed.2023.addl_medicare.wage_excess",
         "fed.2023.addl_medicare.se_threshold",

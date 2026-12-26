@@ -504,6 +504,10 @@ def save_rule(
 ) -> None:
     """Add or update a single rule in a custom pack.
 
+    ``rule_data`` is the rule as the editor form posted it; for a rule that
+    already exists, the settings the form has no control for are carried over
+    from the stored rule (see ``_keep_unedited_settings``).
+
     Validates BEFORE writing: builds the candidate rules YAML in a temp
     directory, runs RulePack.load() on it, and only overwrites the real
     file if validation passes.
@@ -544,26 +548,69 @@ def save_rule(
     _atomic_write_yaml(rules_path, rules_yaml)
 
 
+# What the editor form writes, per rule type it has a section for
+# (parse_rule_form). Any other key of a stored rule has no control on the
+# page, so a save from the form cannot have meant to remove it.
+_FORM_COMMON_KEYS = frozenset({"id", "type", "description", "form_line"})
+_FORM_TYPE_KEYS: dict[str, frozenset[str]] = {
+    "sum": frozenset({"inputs"}),
+    "formula": frozenset({"expression", "inputs"}),
+    "lookup": frozenset({"table", "key"}),
+    "bracket_table": frozenset({"input", "key", "tables"}),
+    "matrix_lookup": frozenset({"keys", "table"}),
+}
+_ROUNDING_KEYS = ("rounding", "rounding_precision")
+# The types whose result the engine rounds; lookups return the table value.
+_ROUNDED_TYPES = frozenset({"sum", "formula", "bracket_table"})
+
+
 def _keep_unedited_settings(
     existing: dict[str, Any], updated: dict[str, Any]
 ) -> dict[str, Any]:
     """Protect rule settings the form editor has no controls for.
 
-    Without this, saving from the form would silently drop a bracket table's
-    ``tax_table`` option, or replace an ``eic_table`` rule with another type.
+    The form posts a rule's identity and the fields of its type's section and
+    nothing else. Storing only that would drop ``rounding`` and
+    ``rounding_precision`` (the engine then rounds to cents, half up, and the
+    return changes), a bracket table's ``tax_table`` option, and any key a
+    hand-written pack carries. So while the type is unchanged every key the
+    form does not write for that type is kept as stored.
+
+    When the type is changed in the form, only the rounding settings follow
+    the rule, and only into a type that rounds: they say how the line is
+    written (whole dollars, a three-place ratio), which the new computation
+    still has to honour and the form gives no way to re-enter. Every other
+    unposted key belonged to the old type and is left behind.
+
+    An ``eic_table`` rule has no section in the form, so replacing one with
+    another type is refused.
     """
-    if existing.get("type") == "eic_table" and updated.get("type") != "eic_table":
+    old_type = existing.get("type")
+    new_type = updated.get("type")
+    if old_type == "eic_table" and new_type != "eic_table":
         raise ValueError(
             "This is an eic_table rule, which the form editor cannot edit; "
             "change the pack's rules.yaml instead"
         )
-    if (
-        existing.get("type") == updated.get("type") == "bracket_table"
-        and "tax_table" in existing
-        and "tax_table" not in updated
-    ):
-        return {**updated, "tax_table": existing["tax_table"]}
-    return updated
+    if old_type == new_type:
+        written = _FORM_COMMON_KEYS | _FORM_TYPE_KEYS.get(str(new_type), frozenset())
+        kept = {key for key in existing if key not in written}
+    elif new_type in _ROUNDED_TYPES:
+        kept = {key for key in _ROUNDING_KEYS if key in existing}
+    else:
+        kept = set()
+
+    # Stored key order first, so a save does not shuffle the rule's keys in
+    # rules.yaml; keys the form adds (a new form line) go last.
+    merged: dict[str, Any] = {}
+    for key, value in existing.items():
+        if key in updated:
+            merged[key] = updated[key]
+        elif key in kept:
+            merged[key] = value
+    for key, value in updated.items():
+        merged.setdefault(key, value)
+    return merged
 
 
 def delete_rule(
