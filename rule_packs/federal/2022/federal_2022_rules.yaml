@@ -813,7 +813,7 @@ rules:
     description: "Primary taxpayer: compensation limit of the IRA deduction. Own compensation; the lower-paid spouse on a joint return adds the other spouse's compensation less the other's IRA contributions, counted up to the other's own limit (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5 and Appendix B Worksheet 2 line 5). The other spouse's Roth IRA contributions have no field and are not subtracted. A return that is not joint counts all compensation entered on it"
     form_line: "Pub. 590-A Worksheet 1-2 Line 5"
     type: "formula"
-    expression: "max(own, zero) + lower * max(theirs - min(their_paid, full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
+    expression: "max(own, zero) + lower * max(theirs - min(max(their_paid, zero), full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
     inputs:
       own: { ref: "fed.2022.adjustments.ira_primary_comp" }
       theirs: { ref: "fed.2022.adjustments.ira_spouse_comp" }
@@ -832,7 +832,7 @@ rules:
     description: "Spouse: compensation limit of the IRA deduction. Own compensation; the lower-paid spouse on a joint return adds the other spouse's compensation less the other's IRA contributions, counted up to the other's own limit (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5 and Appendix B Worksheet 2 line 5). The other spouse's Roth IRA contributions have no field and are not subtracted. A return that is not joint counts all compensation entered on it"
     form_line: "Pub. 590-A Worksheet 1-2 Line 5"
     type: "formula"
-    expression: "max(own, zero) + lower * max(theirs - min(their_paid, full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
+    expression: "max(own, zero) + lower * max(theirs - min(max(their_paid, zero), full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
     inputs:
       own: { ref: "fed.2022.adjustments.ira_spouse_comp" }
       theirs: { ref: "fed.2022.adjustments.ira_primary_comp" }

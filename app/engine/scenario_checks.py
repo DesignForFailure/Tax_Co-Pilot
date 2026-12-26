@@ -523,7 +523,10 @@ def _check_blank_ages(
     person leaves the other's age blank too, as it does for the earned income
     credit without a child (``_childless_age_unknown``).
     """
-    paid = inputs.adjustments.ira_contributions + inputs.adjustments.spouse_ira_contributions
+    adjustments = inputs.adjustments
+    # Each person's amount is floored at zero in the packs, so a negative
+    # amount for one spouse does not cancel a contribution of the other.
+    paid = adjustments.ira_contributions > 0 or adjustments.spouse_ira_contributions > 0
     joint = inputs.filing_status == FilingStatus.MFJ
     entered = {tp.role for tp in inputs.taxpayers}
     absent = [role for role in TaxpayerRole if joint and role not in entered]
@@ -537,7 +540,7 @@ def _check_blank_ages(
     )
     prefix = f"fed.{year}.adjustments.ira"
     # No contribution, no deduction for an age to change.
-    if not blank or paid <= 0 or prefix not in resolved:
+    if not blank or not paid or prefix not in resolved:
         return
     watched = [prefix]
     if joint:

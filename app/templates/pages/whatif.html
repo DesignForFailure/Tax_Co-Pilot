@@ -71,14 +71,14 @@
                 </select>
             </div>
             <div>
-                <label>Filing Status (combat pay scenario)</label>
+                <label>Filing Status</label>
                 <select name="filing_status">
                     <option value="mfj" selected>Married Filing Jointly</option>
                     <option value="single">Single</option>
                     <option value="hoh">Head of Household</option>
                     <option value="qss">Qualifying Surviving Spouse</option>
                 </select>
-                <p class="field-hint">Ignored by the MFJ vs MFS comparison, which runs both statuses.</p>
+                <p class="field-hint">EITC combat pay election: the status of the return that is compared. MFJ vs MFS: both statuses are always run, and this choice decides only who is compared. Married Filing Jointly compares two spouses, also when the Spouse section is blank; most entries made once for the household (dependents, adjustments, other income, loss carryovers, itemized deductions, payments) are then refused, because the page does not ask which spouse they belong to. If only one of you has anything to enter, leave the whole Spouse section blank, names included, and choose any other status here: the joint return is then compared with that one spouse's separate return, which gets every household entry, so use this only if all of them are that spouse's. Nothing about the other spouse can be entered this way (65 or older, blind, ID type), and that spouse's own separate return is not figured. For 2021, check the recovery rebate credit and the advance child tax credit by hand: the other spouse is left out of the rebate on both sides, and the whole payment received is counted against the one separate return.</p>
             </div>
         </div>
     </div>
@@ -410,12 +410,22 @@
     </div>
 
     <div class="notice notice-info u-mt-20">
+        {% if comparison.savings == 0 %}
+        <h2>No Federal Difference</h2>
+        <p>
+            The federal outcome is the same either way:
+            <strong>{{ comparison.scenario_a.scenario_name|upper }}</strong> and
+            <strong>{{ comparison.scenario_b.scenario_name|upper }}</strong>
+            give the same federal refund or amount owed.
+        </p>
+        {% else %}
         <h2>Recommendation: <span class="text-accent">{{ comparison.recommendation.upper() }}</span></h2>
         <p>
             Choosing <strong>{{ comparison.recommendation.upper() }}</strong> improves the federal outcome by
             <strong class="positive">${{ "{:,.0f}".format(comparison.savings) }}</strong>
             compared to the other option.
         </p>
+        {% endif %}
         <p>Federal returns only: state income tax is not figured for either choice, and W-2 boxes 15 to 17 are not used here. A state return can change which choice is better.</p>
     </div>
 </section>

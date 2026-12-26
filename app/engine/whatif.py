@@ -30,6 +30,34 @@ from app.engine.rule_loader import RulePack
 from app.engine.scenario_checks import check_computed_scenario
 from app.models.domain import FilingStatus, ScenarioComparison, ScenarioRun, TaxReturnInput
 
+# Two credits that a married person gets only on a joint return make an
+# exception for a separate filer who lived apart from the spouse for the last
+# 6 months of the year and kept the home of the child or qualifying person: the
+# dependent care credit (IRC 21(e)(4); Form 2441 instructions, Married Persons
+# Filing Separately) and, from 2021, the earned income credit (IRC
+# 32(d)(2)(B)). The packs give a separate return neither credit, and the
+# Calculate page lists that. Worded for a refusal, in the words of the pages.
+_CARE_LIVING_APART = (
+    "Dependent Care Expenses Paid, with the spouses living apart (a separate filer who "
+    "lived apart from the spouse for the last 6 months of the year and kept up the "
+    "qualifying person's home can take the dependent care credit as an unmarried person, "
+    "Form 2441 instructions, and that is not computed)"
+)
+_CHILDREN_LIVING_APART = (
+    "Qualifying Children or EIC children, with the spouses living apart (from 2021 a "
+    "separate filer who lived apart from the spouse for the last 6 months of the year "
+    "and lived with the child for more than half of it can take the earned income "
+    "credit, IRC 32(d)(2), and that is not computed)"
+)
+# A 2021 return is not right without these two: a blank payment is refused and
+# 0 says that nothing was received.
+_RECEIVED_IN_2021 = ("Advance Child Tax Credit Received", "Third Economic Impact Payment")
+
+
+def _living_apart(base: TaxReturnInput) -> bool:
+    # All year includes the last 6 months, which is all either exception asks.
+    return base.lived_apart_all_year or base.lived_apart_last_6_months
+
 
 class WhatIfEngine:
     """Compare tax outcomes across different filing strategies.
@@ -47,13 +75,27 @@ class WhatIfEngine:
         spouse's record, so everything outside the records stands on both
         returns. That is right only for a fact about the couple or the year
         (the community income box, living apart), or for an entry a separate
-        return does not use: education and dependent care expenses and the
-        Form 8863 line 7 answers (no such credit on a separate return, IRC
-        25A(g)(6) and 21(e)(2)), the earned income credit answers (the packs
-        give a separate return no earned income credit) and the spouse's
-        workplace plan (read only for an IRA contribution, which is refused).
-        Every other amount, count or box belongs to one spouse, and the page
-        does not ask which; it is named here, in the words of the pages.
+        return does not use: education expenses and the Form 8863 line 7
+        answers (no such credit on a separate return, IRC 25A(g)(6)),
+        dependent care expenses of spouses who live together (IRC 21(e)(2)),
+        the earned income credit answers (the packs give a separate return no
+        earned income credit) and the spouse's workplace plan (read only for
+        an IRA contribution, which is refused). Every other amount, count or
+        box belongs to one spouse, and the page does not ask which; it is
+        named here, in the words of the pages.
+
+        Living apart changes this for dependent care expenses: the spouse who
+        kept the qualifying person's home can take the credit on a separate
+        return, so the expenses are that spouse's and are named too. What else
+        living apart touches is left alone, each for its own reason. The
+        earned income credit exception needs a qualifying child, and both
+        child counts are refused here anyway. Education credits and student
+        loan interest have no such exception for a separate return (IRC
+        25A(g)(6), 221(e)(2)); a spouse who counts as unmarried under IRC
+        7703(b) files as head of household, which is not this comparison. The
+        Social Security base amounts and the IRA phaseout of spouses who lived
+        apart all year are computed by the packs for each separate return
+        (IRC 86(c)(1)(C), 219(g)(4)).
         """
         zero = Decimal("0")
         adjustments = base.adjustments
@@ -91,8 +133,62 @@ class WhatIfEngine:
             "which is not computed)": (
                 base.nonresident_alien_spouse or base.nonresident_spouse_election
             ),
+            _CARE_LIVING_APART: _living_apart(base) and base.dependent_care_expenses != zero,
         }
         return [label for label, present in entered.items() if present]
+
+    def _separated_spouse_fields(self, base: TaxReturnInput) -> list[str]:
+        """Name the entries one separate return would need a living-apart exception for.
+
+        A joint return entered with one person has one separate return, which
+        keeps every household entry, the children included. With spouses
+        living apart that return could take the dependent care credit and the
+        earned income credit for a child as an unmarried person's; the packs
+        give it neither, so the separate side would be too low.
+        """
+        if not _living_apart(base):
+            return []
+        entered = {
+            _CARE_LIVING_APART: base.dependent_care_expenses != Decimal("0"),
+            _CHILDREN_LIVING_APART: base.qualifying_children + base.eic_only_children != 0,
+        }
+        return [label for label, present in entered.items() if present]
+
+    def _how_to_go_on(self, base: TaxReturnInput, unallocated: list[str]) -> str:
+        """Say what can be done about the named entries, and only what is true of each."""
+        calculate = "figure each spouse's separate return on the Calculate page"
+        # In another year the two fields are not used and can simply be cleared.
+        in_2021 = base.tax_year == 2021
+        received = [label for label in unallocated if in_2021 and label in _RECEIVED_IN_2021]
+        advice = f"Clear those entries to compare the rest, or {calculate}."
+        if received:
+            # "Clear it" cannot be followed for these: 2021 refuses a blank
+            # payment, and 0 would give a spouse a credit already paid out.
+            names = " and ".join(received)
+            needed = (
+                "2021 needs the amount received, and 0 is right only if none was received. "
+                f"With an amount received, {calculate}, each with that spouse's share of it."
+            )
+            if len(received) == len(unallocated):
+                advice = f"{names} cannot be left out to get a comparison: {needed}"
+            else:
+                advice = (
+                    f"Clear the other entries to compare the rest, or {calculate}. "
+                    f"{names} cannot be left out that way: {needed}"
+                )
+        if _CARE_LIVING_APART in unallocated:
+            advice += (
+                " The Calculate page gives a separate return no dependent care credit "
+                "either: the living-apart exception is not computed there."
+            )
+        if any(label != _CARE_LIVING_APART for label in unallocated):
+            # Not for the living-apart entry alone: one person's comparison
+            # refuses it as well.
+            advice += (
+                " If only one spouse has anything to enter, the note under Filing Status "
+                "on this page says how to compare with the Spouse section left blank."
+            )
+        return advice
 
     def _run_mfs_household(self, base: TaxReturnInput) -> tuple[Decimal, Decimal]:
         """Run MFS as one return per taxpayer and aggregate totals."""
@@ -107,8 +203,14 @@ class WhatIfEngine:
                 "MFS what-if cannot safely allocate household-level income, deductions, "
                 "payments, or dependent counts across spouses. Entered for the household: "
                 f"{'; '.join(unallocated)}. On separate returns each of these belongs to one "
-                "spouse, and this page does not ask which. Clear those entries to compare "
-                "the rest, or figure each spouse's separate return on the Calculate page."
+                f"spouse, and this page does not ask which. {self._how_to_go_on(base, unallocated)}"
+            )
+        separated = self._separated_spouse_fields(base) if len(base.taxpayers) == 1 else []
+        if separated:
+            raise ValueError(
+                "MFS what-if cannot figure the separate return of a spouse living apart. "
+                f"Entered: {'; '.join(separated)}. Clear those entries to compare the rest; "
+                "the Calculate page does not compute these exceptions either."
             )
 
         total_tax = Decimal("0")
@@ -162,7 +264,8 @@ class WhatIfEngine:
         )
 
         # A larger refund, or a smaller amount owed, is the better return; a
-        # tie stays with the joint return.
+        # tie stays with the joint return, with savings of 0, which the page
+        # reports as no difference instead of a recommendation.
         savings = a_refund_or_owed - b_refund_or_owed
         recommendation = "mfj" if savings >= 0 else "mfs"
 
@@ -233,7 +336,8 @@ class WhatIfEngine:
             refund_or_owed=b_refund,
         )
 
-        # Both credits are refundable, so the election moves the refund, not the tax.
+        # Both credits are refundable, so the election moves the refund, not the
+        # tax. Savings of 0 are reported by the page as no difference.
         savings = a_refund - b_refund
         recommendation = "elect combat pay" if savings > 0 else "no election"
 

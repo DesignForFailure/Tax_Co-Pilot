@@ -18,6 +18,7 @@ from app.models.domain import (
     Form1099INTData,
     Form1099NECData,
     Form1099SSAData,
+    TaxReturnInput,
     W2Data,
 )
 from tests.test_historical_federal import YEARS, make, values
@@ -651,6 +652,138 @@ def test_a_negative_contribution_is_no_contribution(year: int, status: str) -> N
     )
     assert got["adjustments.ira_spouse"] == 0
     assert got["adjustments.ira"] == 5000
+
+
+# A negative amount for one spouse must not hide the other's contribution from
+# the age question: the packs floor each person's amount at zero, so -9,000
+# and 8,000 deduct 7,000 under 50 and 8,000 from 50 (2024, wages 100,000,
+# nobody covered), whatever the two add up to.
+@pytest.mark.parametrize("known_age", [49, 50])
+def test_a_negative_contribution_does_not_hide_a_blank_age(known_age: int) -> None:
+    def joint(spouse: dict[str, object], own: int = -9000, theirs: int = 8000) -> TaxReturnInput:
+        return make(
+            2024,
+            "mfj",
+            primary=_person(100000, 0, covered_by_retirement_plan=False),
+            spouse={"covered_by_retirement_plan": False, **spouse},
+            adjustments=_ira(own, theirs),
+        )
+
+    with pytest.raises(UnsupportedScenarioError, match="enter the age"):
+        values(joint({"age_at_year_end": None}))
+    without_record = joint({})
+    with pytest.raises(UnsupportedScenarioError, match="enter the age") as refusal:
+        values(without_record.model_copy(update={"taxpayers": without_record.taxpayers[:1]}))
+    assert "no spouse entered" in str(refusal.value)
+
+    deduction = 8000 if known_age >= 50 else 7000
+    got = values(joint({"age_at_year_end": known_age}))
+    assert got["adjustments.ira_primary"] == 0
+    assert got["adjustments.ira_spouse"] == deduction
+    assert got["adjustments.ira"] == deduction
+    assert got["agi.total"] == 100000 - deduction
+
+    # The same with the spouses the other way round: the filer's age is blank.
+    swapped = make(
+        2024,
+        "mfj",
+        primary={"covered_by_retirement_plan": False, "age_at_year_end": None},
+        spouse=_person(100000, 0, covered_by_retirement_plan=False),
+        adjustments=_ira(8000, -9000),
+    )
+    with pytest.raises(UnsupportedScenarioError, match="enter the age"):
+        values(swapped)
+    # Two negative amounts leave no deduction for an age to change.
+    assert values(joint({"age_at_year_end": None}, -9000, -8000))["adjustments.ira"] == 0
+
+
+# Line 5 of the lower-paid spouse subtracts the other spouse's contributions.
+# A negative amount there was added instead: with no pay, a 7,000 contribution
+# and a spouse with wages of 1,047.05 and -6,000, line 5 was 7,047.05 and the
+# filer's own amount 7,000 (the total was still held to 1,047.05, with cents).
+# Counted as none, line 5 is the spouse's 1,047.05 and the deduction 1,047.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("negative", [-6000, -1])
+def test_a_negative_contribution_does_not_raise_the_other_spouses_limit(
+    year: int, negative: int
+) -> None:
+    def joint(theirs: int) -> dict[str, Decimal]:
+        return values(
+            make(
+                year,
+                "mfj",
+                primary={"covered_by_retirement_plan": False},
+                spouse={
+                    "w2s": [W2Data(wages=Decimal("1047.05"))],
+                    "covered_by_retirement_plan": False,
+                },
+                adjustments=_ira(7000, theirs),
+            )
+        )
+
+    got = joint(negative)
+    assert got["adjustments.ira_primary_line5"] == Decimal("1047.05")
+    assert got["adjustments.ira_primary"] == 1047
+    assert got["adjustments.ira_spouse"] == 0
+    assert got["adjustments.ira"] == 1047
+    assert got["agi.total"] == Decimal("0.05")
+
+    # The other way round, for the spouse's line 5.
+    mirrored = values(
+        make(
+            year,
+            "mfj",
+            primary=_person(0, 0, covered_by_retirement_plan=False)
+            | {"w2s": [W2Data(wages=Decimal("1047.05"))]},
+            spouse={"covered_by_retirement_plan": False},
+            adjustments=_ira(negative, 7000),
+        )
+    )
+    assert mirrored["adjustments.ira_spouse_line5"] == Decimal("1047.05")
+    assert mirrored["adjustments.ira_spouse"] == 1047
+    assert mirrored["adjustments.ira"] == 1047
+
+
+# "Counts as none" for every rule and for the age question: a return with a
+# negative contribution is the return with 0 in its place. Only the two echoed
+# inputs differ. The second couple was asked for the filer's age in 2021 and
+# 2022, because the spouse's -1,000 made line 5 6,500 (6,000 under 50, 6,500
+# from 50); at 5,500 the age changes nothing.
+_ECHOED_CONTRIBUTIONS = ("input.adjustments.ira_contributions", "input.ira.spouse_contributions")
+
+
+def _without_the_echo(inputs: TaxReturnInput) -> dict[str, Decimal]:
+    return {k: v for k, v in values(inputs).items() if k not in _ECHOED_CONTRIBUTIONS}
+
+
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize(
+    ("status", "primary", "spouse", "own", "theirs"),
+    [
+        ("mfj", _person(0, 0), _person(1047, 0), 7000, -6000),
+        ("mfj", _person(0, 0, age_at_year_end=None), _person(5500, 0), 8000, -1000),
+        ("mfj", _person(9000, 24000, covered_by_retirement_plan=True), _person(3000, 0), -500, 8000),
+        ("mfj", _person(120000, 0, covered_by_retirement_plan=True), _person(4000, 0), -7000, 6000),
+        ("mfj", _person(2000, 0), _person(0, 0), -3000, -4000),
+        ("single", _person(50000, 0, covered_by_retirement_plan=True), None, -2500, 0),
+        ("hoh", _person(3000, 0), None, -1, 0),
+        ("mfs", _person(4000, 8000, covered_by_retirement_plan=True), None, -4000, 0),
+    ],
+)
+def test_a_negative_contribution_is_the_same_return_as_none(
+    year: int,
+    status: str,
+    primary: dict[str, object],
+    spouse: dict[str, object] | None,
+    own: int,
+    theirs: int,
+) -> None:
+    def figured(adjustments: AdjustmentsData) -> dict[str, Decimal]:
+        return _without_the_echo(
+            make(year, status, primary=primary, spouse=spouse, adjustments=adjustments)
+        )
+
+    assert figured(_ira(own, theirs)) == figured(_ira(max(own, 0), max(theirs, 0)))
 
 
 # ── Self-employment losses ──────────────────────────────────
