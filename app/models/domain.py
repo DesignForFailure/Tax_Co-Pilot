@@ -251,6 +251,10 @@ class TaxReturnInput(BaseModel):
     llc_expenses: Decimal = Decimal("0")
     dependent_care_expenses: Decimal = Decimal("0")
     dependent_care_qualifying_persons: int = 0
+    # Counted within dependent_care_qualifying_persons. Only these still count for
+    # a filer who can be claimed as a dependent (IRC 21(b)(1)(B), (C) and 21(e)(5)).
+    dependent_care_disabled_persons: int = Field(default=0, ge=0)
+    dependent_care_custodial_children: int = Field(default=0, ge=0)
     nyc_full_year_resident: bool = False
     yonkers_full_year_resident: bool = False
     ca_renter: bool = False

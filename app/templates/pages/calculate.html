@@ -55,7 +55,6 @@
         <li>Alternative minimum tax.</li>
         <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
         <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
-        <li>Dependent care credit when someone can claim you: the app gives none. A child under 13 normally counts only if you can claim the child. But if the child's parents are divorced, legally separated or lived apart for the last 6 months of the year, the child can still count for the parent the child lived with for more nights. A disabled qualifying person can still count too (Form 2441 instructions, Qualifying Person(s), item 3 and the special rule for children of divorced or separated parents or parents who live apart). In these cases figure Form 2441 by hand: the app's result can be too low.</li>
         <li>Self-employment tax: if W-2 Box 3 is left blank, Box 1 stands in for Social Security wages. Unreported tips (Form 4137), Form 8919 wages, railroad retirement pay, church employee income and the optional methods are not computed.</li>
         <li>Schedule 8812 Part II-B (three or more children) is not computed.</li>
         <li>Kiddie tax (Form 8615).</li>
@@ -374,6 +373,11 @@
             <div><label>Qualifying Persons for Dependent Care (Form 2441)</label><input type="number" name="care_persons" value="0" min="0" max="20"></div>
             <div><label>Dependent Care Expenses Paid</label><input type="text" name="care_expenses" placeholder="0"></div>
         </div>
+        <div class="form-row">
+            <div><label>Of those persons: disabled (needed only if someone can claim you)</label><input type="number" name="care_disabled_persons" value="0" min="0" max="20"></div>
+            <div><label>Of those persons: your children under the separated-parents rule (needed only if someone can claim you)</label><input type="number" name="care_custodial_children" value="0" min="0" max="20"></div>
+        </div>
+        <p class="field-hint">Fill in these two counts only if you ticked 'Someone can claim me as a dependent'. A person then counts for the dependent care credit only if counted in one of them; a child under 13 who is not under the separated-parents rule does not count, because you cannot claim the child. Disabled: your spouse, or a person you could claim as a dependent if nobody could claim you (their gross income, or a joint return they filed, does not matter), who was not physically or mentally able to care for themselves and lived with you for more than half the year. Not able to care for themselves means they could not dress, clean or feed themselves because of a physical or mental disability, or needed constant attention to keep them from injuring themselves or others; being unable to work is not enough. Separated-parents rule: your child who was under 13 or not able to care for themselves; who got over half of their support from parents who are divorced, legally separated, separated under a written agreement, or lived apart for the last 6 months of the year; who was in the custody of one or both parents for more than half the year; and who lived with you for more nights than with the other parent (with equal nights, the parent with the higher adjusted gross income). Count nobody twice, and enter care expenses only for the persons who count (Form 2441 instructions, Qualifying Person(s), items 2 and 3 and the special rule for children of divorced or separated parents or parents who live apart).</p>
     </div>
 
     <div class="card section-anchor" id="education">

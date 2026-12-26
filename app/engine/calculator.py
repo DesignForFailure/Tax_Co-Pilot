@@ -447,6 +447,12 @@ class CalculationEngine:
         self.resolved["input.care.qualifying_persons"] = Decimal(
             self.inputs.dependent_care_qualifying_persons
         )
+        self.resolved["input.care.disabled_persons"] = Decimal(
+            self.inputs.dependent_care_disabled_persons
+        )
+        self.resolved["input.care.custodial_children"] = Decimal(
+            self.inputs.dependent_care_custodial_children
+        )
         self.resolved["input.earned_income.primary"] = self.inputs.earned_income_primary()
         self.resolved["input.earned_income.spouse"] = self.inputs.earned_income_spouse()
 

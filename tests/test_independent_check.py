@@ -422,7 +422,6 @@ def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
     [
         "2019 earned income",
         "at least age 24",
-        "child under 13",
         "4137",
         "Part II-B",
     ],

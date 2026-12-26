@@ -29,10 +29,9 @@ from typing import Any
 import pytest
 from starlette.datastructures import FormData
 
-from app.engine.calculator import CalculationEngine
 from app.engine.scenario_checks import UnsupportedScenarioError, result_notices
 from app.engine.whatif import WhatIfEngine
-from app.models.domain import Form1099NECData, StudentStatus, W2Data
+from app.models.domain import Form1099NECData, W2Data
 from app.route_helpers.form_parsing import parse_tax_input_from_form
 from app.services.csv_import import import_csv
 from tests.test_historical_federal import PACKS, make, values
@@ -249,16 +248,6 @@ def test_message_gives_the_non_filer_exception_only_from_2022() -> None:
     assert "not required to file" not in message(2021)
 
 
-def test_care_credit_notice_for_a_claimable_filer() -> None:
-    care: dict[str, Any] = {
-        "dependent_care_expenses": Decimal(1000),
-        "dependent_care_qualifying_persons": 1,
-    }
-    claimable = make(2024, "single", 30000, can_be_claimed_as_dependent=True, **care)
-    assert any("under 13" in text for text in result_notices(claimable))
-    assert not any("under 13" in text for text in result_notices(make(2024, "single", 1, **care)))
-
-
 def test_closed_gaps_are_no_longer_listed() -> None:
     for path in (PAGES / "calculate.html", Path("ROADMAP.md")):
         text = path.read_text()
@@ -340,81 +329,6 @@ def test_claimed_dependent_hint_covers_the_joint_return() -> None:
     assert "When the box is right, you cannot claim dependents" in hint
 
 
-# Form 2441 instructions, Qualifying Person(s), item 3: a disabled person still
-# counts when the only bar to claiming them is that the filer can be claimed.
-# The packs give no care credit to such a filer, so the texts must say so.
-@pytest.mark.parametrize("year", YEARS)
-@pytest.mark.parametrize("unclaimed", [False, True])
-def test_claimable_filer_gets_no_care_credit_and_is_told(year: int, unclaimed: bool) -> None:
-    inputs = make(
-        year,
-        "single",
-        60000,
-        can_be_claimed_as_dependent=True,
-        dependency_not_claimed=unclaimed,
-        dependent_care_expenses=Decimal(3000),
-        dependent_care_qualifying_persons=1,
-    )
-    assert values(inputs)["credits.care.final"] == 0
-    (notice,) = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
-    for part in (
-        "the app gives none to a filer who can be claimed",
-        "child under 13",
-        "disabled qualifying person can still count",
-        "lived apart for the last 6 months",
-        "Form 2441 instructions, Qualifying Person(s), item 3",
-        "by hand",
-        "can be too low",
-    ):
-        assert part in notice, part
-
-
-@pytest.mark.parametrize("path", [PAGES / "calculate.html", Path("ROADMAP.md")])
-def test_listed_care_limit_says_no_credit_is_given(path: Path) -> None:
-    (line,) = [
-        x
-        for x in path.read_text().splitlines()
-        if "Dependent care credit" in x and ("can be claimed" in x or "can claim you" in x)
-    ]
-    for part in (
-        "child under 13",
-        "lived apart for the last 6 months",
-        "disabled qualifying person",
-        "item 3",
-        "by hand",
-        "too low",
-    ):
-        assert part in line, part
-    assert "none is given" in line or "the app gives none" in line
-
-
-# Form 2441 instructions, special rule for children of divorced or separated
-# parents or parents who live apart (IRC 21(e)(5)): the custodial parent's child
-# can count although the parent cannot claim them. The packs still give nothing.
-def test_care_notice_names_parents_living_apart() -> None:
-    primary = {
-        "age_at_year_end": 22,
-        "student_status": StudentStatus.FULL_TIME,
-        "w2s": [W2Data(wages=Decimal(30000), federal_withheld=Decimal(1500))],
-    }
-    inputs = make(
-        2024,
-        "hoh",
-        primary=primary,
-        can_be_claimed_as_dependent=True,
-        eic_only_children=1,
-        dependent_care_expenses=Decimal(3000),
-        dependent_care_qualifying_persons=1,
-    )
-    run = CalculationEngine(PACKS[2024], inputs).run()
-    assert run.output.dependent_care_credit == 0
-    assert run.output.refund_or_owed == 3733
-    (notice,) = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
-    assert "lived apart for the last 6 months of the year" in notice
-    assert "the parent the child lived with for more nights" in notice
-    assert "That is right for a child under 13" not in notice
-
-
 @pytest.mark.parametrize("claimable", [True, False])
 def test_care_notices_do_not_clash(claimable: bool) -> None:
     inputs = make(
@@ -428,8 +342,9 @@ def test_care_notices_do_not_clash(claimable: bool) -> None:
     )
     care = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
     if claimable:
+        # No counts: a new calculation is refused, so only a saved run gets here.
         (notice,) = care
-        assert "the app gives none" in notice
+        assert "calculated before the app asked" in notice
         assert "can be too high" not in notice
     else:
         # Form 2441 earned income is net of the SE tax deduction: no notice is due.

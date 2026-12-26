@@ -2405,12 +2405,16 @@ rules:
     key: { ref: "input.filing_status" }
 
   - id: "fed.2025.credits.care.persons_capped"
-    description: "Qualifying persons for dependent care, capped at 2 (expense limit does not grow past two)"
+    description: "Qualifying persons for dependent care, capped at 2 (expense limit does not grow past two). A filer who can be claimed as a dependent counts only disabled persons (IRC 21(b)(1)(B) and (C)) and children under the rule for divorced or separated parents or parents who live apart (IRC 21(e)(5))"
     form_line: "Form 2441 Line 2"
     type: "formula"
-    expression: "min(persons, cap)"
+    expression: "min(persons * (one - dep) + min(persons, disabled + custodial) * dep, cap)"
     inputs:
       persons: { ref: "input.care.qualifying_persons" }
+      disabled: { ref: "input.care.disabled_persons" }
+      custodial: { ref: "input.care.custodial_children" }
+      dep: { ref: "input.flag.dependent_filer" }
+      one: { literal: "1" }
       cap: { literal: "2" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -2520,13 +2524,11 @@ rules:
     description: "Credit for child and dependent care expenses (nonrefundable)"
     form_line: "Form 2441 Line 9"
     type: "formula"
-    expression: "expenses * rate * eligible * (one - dep)"
+    expression: "expenses * rate * eligible"
     inputs:
       expenses: { ref: "fed.2025.credits.care.eligible_expenses" }
       rate: { ref: "fed.2025.credits.care.rate" }
       eligible: { ref: "fed.2025.credits.care.eligible" }
-      dep: { ref: "input.flag.dependent_filer" }
-      one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

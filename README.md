@@ -510,6 +510,7 @@ Tax_Co-Pilot/
     ├── test_calculate_name_validation.py
     ├── test_calculator_resolve_ref.py
     ├── test_capital_loss_carryover.py
+    ├── test_care_claimable_filer.py
     ├── test_chain_integrity.py
     ├── test_constants_editor.py
     ├── test_data_mgmt.py

@@ -129,6 +129,47 @@ def _check_contradictions(inputs: TaxReturnInput, year: int) -> None:
             "Dependent care expenses were entered: enter the number of Qualifying Persons "
             "for Dependent Care (Form 2441)"
         )
+    still_count = (
+        inputs.dependent_care_disabled_persons + inputs.dependent_care_custodial_children
+    )
+    if still_count > inputs.dependent_care_qualifying_persons:
+        raise UnsupportedScenarioError(
+            "The disabled persons and the children under the separated-parents rule entered "
+            "for dependent care are more than the Qualifying Persons for Dependent Care: "
+            "count each of them there too, and count nobody twice"
+        )
+    if (
+        inputs.can_be_claimed_as_dependent
+        and inputs.dependent_care_expenses > 0
+        and still_count < inputs.dependent_care_qualifying_persons
+    ):
+        # Form 2441 instructions, Qualifying Person(s): item 1 needs a child the
+        # filer can claim; items 2 and 3 and the special rule do not.
+        box = ""
+        if inputs.filing_status == FilingStatus.MFJ:
+            # Pub. 501, Joint Return Test (IRC 152(b)(2)).
+            box = (
+                " Joint return: if you file jointly for any reason other than only getting "
+                "back withheld or estimated tax, nobody can claim either of you, so clear "
+                "the box instead (Pub. 501, Joint Return Test)."
+            )
+        elif year > 2021:
+            # Pub. 501, Dependent Taxpayer Test: the exception is there from 2022.
+            box = (
+                " If the person who can claim you is not required to file and either does "
+                "not file or files only to get back withheld or estimated tax, clear the "
+                "box instead."
+            )
+        raise UnsupportedScenarioError(
+            "You ticked 'Someone can claim me as a dependent'. A person then counts for the "
+            "dependent care credit only if they are disabled, or are your child under the "
+            "rule for children of divorced or separated parents or parents who live apart "
+            "(Form 2441 instructions, Qualifying Person(s)). You entered "
+            f"{inputs.dependent_care_qualifying_persons} Qualifying Persons for Dependent "
+            f"Care and {still_count} of those in the two fields below it. Count there every "
+            "person who qualifies; leave out the others and their care expenses (enter 0 "
+            f"persons and 0 expenses if nobody qualifies).{box}"
+        )
     if inputs.nonresident_spouse_election and inputs.filing_status != FilingStatus.MFJ:
         raise UnsupportedScenarioError(
             "Unsupported: the IRC 6013(g) or (h) election needs a joint return"
@@ -415,17 +456,20 @@ def result_notices(inputs: TaxReturnInput) -> list[str]:
             "tax can be wrong when wages and self-employment income together are near or over "
             "the yearly Social Security limit. Enter boxes 3 and 7."
         )
-    if inputs.dependent_care_expenses > 0 and inputs.can_be_claimed_as_dependent:
+    if (
+        inputs.dependent_care_expenses > 0
+        and inputs.can_be_claimed_as_dependent
+        and inputs.dependent_care_disabled_persons + inputs.dependent_care_custodial_children
+        < inputs.dependent_care_qualifying_persons
+    ):
+        # New calculations with these answers are refused, so this is a run saved
+        # before the two counts existed.
         notices.append(
-            "Dependent care credit: the app gives none to a filer who can be claimed as a "
-            "dependent. A child under 13 normally counts only if you can claim the child. But "
-            "if the child's parents are divorced, legally separated or lived apart for the last"
-            " 6 months of the year, the child can still count for the parent the child lived "
-            "with for more nights. A disabled qualifying person can still count too (Form 2441 "
-            "instructions, Qualifying Person(s), item 3 and the special rule for children of "
-            "divorced or separated parents or parents who live apart). If you paid for the care"
-            " of one of these, figure Form 2441 by hand, because the app's result can be too "
-            "low."
+            "Dependent care credit: this run gave none because someone can claim you. It was "
+            "calculated before the app asked which qualifying persons still count then: a "
+            "disabled person, or your child under the rule for children of divorced or "
+            "separated parents or parents who live apart (Form 2441 instructions, Qualifying "
+            "Person(s)). Calculate the return again and fill in those two counts."
         )
     return notices
 
