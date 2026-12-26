@@ -656,11 +656,11 @@ Known gaps that give a result without refusing:
 - Schedule SE: Box 1 stands in when W-2 Box 3 is blank. Lines 8b and 8c (Forms 4137 and 8919), railroad retirement pay, church employee income and the optional methods are not computed.
 - Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero. The same base is used when the IRA deduction of such a filer with a workplace plan is figured.
 - 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
-- Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed.
+- Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed. With three or more children an earned income credit claimed by hand also lowers Schedule 8812 line 25, so the additional child tax credit can be too high.
 - Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.
 - Education credits: the student must have an SSN or ITIN (a dependent student: an SSN, ITIN or ATIN) by the due date of the return, including extensions. The form does not ask who the student is or for a dependent's number. The lifetime learning credit is not given when every filer is marked 'None yet' and no dependents are entered; otherwise this is not checked, so leave out the expenses of a student without a number. A dependent student who is not a US citizen, national or resident alien has no field: Other Dependents would add the $500 credit.
 - IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.
-- Schedule 8812 Part II-B (three or more children).
+- Schedule 8812 Part II-B (three or more children) counts W-2 boxes 4 and 6 and half of the self-employment tax figured from 1099-NEC income. Not counted, so the additional child tax credit can be too low: a hand-entered SE tax deduction, tax on unreported tips (Form 4137), on Form 8919 wages, uncollected tax in W-2 box 12 (codes A, B, M and N) and railroad retirement tax. A W-2 with boxes 3 and 5 blank is taken to have Social Security and Medicare wages equal to box 1. For 2021 the part applies only without a US main home, which is refused.
 
 ---
 

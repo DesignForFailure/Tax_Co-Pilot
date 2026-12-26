@@ -25,7 +25,7 @@ sources:
   standard_deduction: "Rev. Proc. 2024-40 section 2.15 Standard Deduction (including dependent and aged or blind amounts) as modified by Rev. Proc. 2025-32 section 3; P.L. 119-21 section 70102 (standard deduction), 70103 (senior), 70104 (child tax credit), 70120 (SALT); Publication 501 (2025): https://www.irs.gov/pub/irs-prior/p501--2025.pdf"
   capital_gains: "Rev. Proc. 2024-40 section 2.03 Maximum Capital Gains Rate; IRC 1(h), 1211(b); Schedule D instructions (2025)"
   eitc: "Rev. Proc. 2024-40 section 2.06 Earned Income Credit; EIC Table, PDF pages 49-60: https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf; Publication 596 (2025)"
-  child_tax_credit: "IRC 24; Schedule 8812 (2025) and instructions: https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf"
+  child_tax_credit: "IRC 24; Schedule 8812 (2025) and instructions: https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf; Form 1040 instructions (2025), Schedule 3 line 11 (PDF page 117): https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf"
   dependent_care: "IRC 21; Form 2441 instructions (2025): https://www.irs.gov/pub/irs-prior/i2441--2025.pdf"
   education: "IRC 25A, 221; Form 8863 instructions (2025); Rev. Proc. 2024-40 section 2.30 Interest on Education Loans; Publication 970 (2025)"
   retirement: "IRS Notice 2024-80 (IRA phaseouts, saver's credit limits): https://www.irs.gov/pub/irs-drop/n-24-80.pdf; Publication 590-A (2025), including Appendix B; Form 8880"

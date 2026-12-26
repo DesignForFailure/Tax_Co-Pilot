@@ -56,13 +56,13 @@
         <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
         <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
         <li>Self-employment tax: if W-2 Box 3 is left blank, Box 1 stands in for Social Security wages. Unreported tips (Form 4137), Form 8919 wages, railroad retirement pay, church employee income and the optional methods are not computed.</li>
-        <li>Schedule 8812 Part II-B (three or more children) is not computed.</li>
+        <li>Schedule 8812 Part II-B (additional child tax credit with three or more children) counts W-2 boxes 4 and 6 and half of the self-employment tax figured from 1099-NEC income. Not counted, so the credit can be too low: a hand-entered SE Tax Deduction, tax on unreported tips (Form 4137), on wages reported on Form 8919, uncollected tax shown in W-2 box 12 (codes A, B, M and N) and railroad retirement tax. A W-2 whose boxes 3 and 5 are left blank is taken to have Social Security and Medicare wages equal to box 1: if they are larger (for example with 401(k) contributions), enter boxes 3 to 6.</li>
         <li>Kiddie tax (Form 8615).</li>
         <li>28% rate gain (collectibles and section 1202 gain).</li>
         <li>Excess Social Security tax withheld by two or more employers.</li>
         <li>Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero. The same base is used when the IRA deduction of such a filer with a workplace plan is figured.</li>
         <li>2021 recovery rebate: dependents are counted without an SSN or ATIN check (dependents without an SSN or ATIN do not qualify).</li>
-        <li>Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed, so those credits are not given.</li>
+        <li>Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed, so those credits are not given. If you claim the earned income credit by hand and have three or more children, also refigure Schedule 8812 Part II-B: line 24 subtracts that credit, so the additional child tax credit shown here can be too high.</li>
         <li>Head of household with a nonresident spouse: a child entered only under Other Dependents does not make you unmarried; enter an EIC child in its own field.</li>
         <li>Education credits: the student must have an SSN or ITIN (a dependent student: an SSN, ITIN or ATIN) by the due date of the return, including extensions. The form does not ask who the student is or for a dependent's number. The lifetime learning credit is not given when every filer is marked 'None yet' and no dependents are entered; otherwise this is not checked, so leave out the expenses of a student without a number. A dependent student who is not a US citizen, national or resident alien has no field: Other Dependents would add the $500 credit.</li>
         <li>IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.</li>
@@ -144,8 +144,9 @@
                     <div><label>Wages (Box 1)</label><input type="text" name="p_w2_0_wages" placeholder="85000"></div>
                     <div><label>Federal Withheld (Box 2)</label><input type="text" name="p_w2_0_federal_withheld" placeholder="12000"></div>
                 </div>
-                <div class="form-row">
+                <div class="form-row-3">
                     <div><label>Social Security Wages (Box 3)</label><input type="text" name="p_w2_0_ss_wages" placeholder="Blank = Box 1"></div>
+                    <div><label>Social Security Tax Withheld (Box 4)</label><input type="text" name="p_w2_0_ss_withheld" placeholder="5270"></div>
                     <div><label>Social Security Tips (Box 7)</label><input type="text" name="p_w2_0_ss_tips" placeholder="0"></div>
                 </div>
                 <div class="form-row">

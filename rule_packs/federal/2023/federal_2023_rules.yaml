@@ -1542,7 +1542,7 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2023.credits.actc.phase_in"
-    description: "15% of earned income above $2,500 (Form 8812 Line 19; the 3-or-more-children Social Security tax alternative is unmodeled - no payroll-tax inputs)"
+    description: "15% of earned income above $2,500 (Form 8812 Lines 19 and 20)"
     form_line: "Form 8812 Line 19"
     type: "formula"
     expression: "max((earned - floor) * rate, 0)"
@@ -1553,15 +1553,115 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
+  # Schedule 8812 Part II-B (three or more qualifying children), lines 21-26.
+  - id: "fed.2023.credits.actc.three_children"
+    description: "1 when line 16b counts three or more qualifying children, else 0 (Schedule 8812, question after line 20)"
+    form_line: "Form 8812 Line 20"
+    type: "formula"
+    expression: "min(max(children - two, 0), one)"
+    inputs:
+      children: { ref: "input.qualifying_children" }
+      two: { literal: "2" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2023.credits.actc.payroll_taxes"
+    description: "Social Security and Medicare taxes withheld (W-2 boxes 4 and 6) per the Additional Medicare Tax and RRTA Tax Worksheet: plus Form 8959 line 7 and half of line 13, less the Additional Medicare Tax withheld (Form 8959 line 22). Tier 1 RRTA tax is unmodeled"
+    form_line: "Form 8812 Line 21"
+    type: "formula"
+    expression: "ss_primary + ss_spouse + medicare + wage_excess * rate - amt_withheld + se_excess * rate * half"
+    inputs:
+      ss_primary: { ref: "input.w2.ss_withheld_primary" }
+      ss_spouse: { ref: "input.w2.ss_withheld_spouse" }
+      medicare: { ref: "input.w2.medicare_withheld" }
+      wage_excess: { ref: "fed.2023.addl_medicare.wage_excess" }
+      se_excess: { ref: "fed.2023.addl_medicare.se_excess" }
+      amt_withheld: { ref: "fed.2023.addl_medicare.withholding" }
+      rate: { literal: "0.009" }
+      half: { literal: "0.5" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2023.credits.excess_ss.primary"
+    description: "Primary: Social Security tax withheld by two or more employers above $9932.40 for 2023 (Schedule 3 line 11). What one employer withheld above that amount is left out: that employer refunds it"
+    form_line: "Schedule 3 Line 11"
+    type: "formula"
+    expression: "max(withheld - max(largest, limit), 0)"
+    inputs:
+      withheld: { ref: "input.w2.ss_withheld_primary" }
+      largest: { ref: "input.w2.ss_withheld_largest_primary" }
+      limit: { literal: "9932.40" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2023.credits.excess_ss.spouse"
+    description: "Spouse: Social Security tax withheld by two or more employers above $9932.40 for 2023 (Schedule 3 line 11). What one employer withheld above that amount is left out: that employer refunds it"
+    form_line: "Schedule 3 Line 11"
+    type: "formula"
+    expression: "max(withheld - max(largest, limit), 0)"
+    inputs:
+      withheld: { ref: "input.w2.ss_withheld_spouse" }
+      largest: { ref: "input.w2.ss_withheld_largest_spouse" }
+      limit: { literal: "9932.40" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2023.credits.excess_ss.total"
+    description: "Excess Social Security tax withheld, each spouse figured separately (Schedule 3 line 11). Used on Schedule 8812 line 24 only: the credit itself is not added to payments"
+    form_line: "Schedule 3 Line 11"
+    type: "sum"
+    inputs:
+      items:
+        - { ref: "fed.2023.credits.excess_ss.primary" }
+        - { ref: "fed.2023.credits.excess_ss.spouse" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2023.credits.actc.part_iib"
+    description: "Part II-B amount: line 21 plus the deductible part of self-employment tax figured from 1099-NEC income (line 22; a hand-entered Schedule 1 line 15 amount and Schedule 2 lines 5, 6 and 13 are not counted), less the earned income credit and excess Social Security tax withheld (line 24)"
+    form_line: "Form 8812 Line 25"
+    type: "formula"
+    expression: "max(payroll + se_ded - eic - excess_ss, 0)"
+    inputs:
+      payroll: { ref: "fed.2023.credits.actc.payroll_taxes" }
+      se_ded: { ref: "fed.2023.se.deduction" }
+      eic: { ref: "fed.2023.credits.eic.final" }
+      excess_ss: { ref: "fed.2023.credits.excess_ss.total" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
   - id: "fed.2023.credits.actc.final"
-    description: "Additional child tax credit: the unused CTC/ODC, limited to the per-child ceiling and the 15% earned-income phase-in (refundable; reported with payments)"
+    description: "Additional child tax credit: the unused CTC/ODC up to the per-child ceiling (line 17), limited to the 15% earned-income amount (line 20) or, with three or more qualifying children, the larger of that and the Part II-B amount (line 26). Refundable; reported with payments"
     form_line: "1040 Line 28"
     type: "formula"
-    expression: "min(min(unused, cap), phase_in)"
+    expression: "min(min(unused, cap), max(phase_in, part_iib * gate))"
     inputs:
       unused: { ref: "fed.2023.credits.actc.unused" }
       cap: { ref: "fed.2023.credits.actc.cap" }
       phase_in: { ref: "fed.2023.credits.actc.phase_in" }
+      part_iib: { ref: "fed.2023.credits.actc.part_iib" }
+      gate: { ref: "fed.2023.credits.actc.three_children" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2023.credits.actc.blank_box_effect"
+    description: "How much the additional child tax credit could rise if every W-2 with a blank box 4 (or an empty box 6 beside a box 4 amount) carried the full 7.65% employee Social Security and Medicare tax (IRC 3101(a), (b)(1)). Above zero the return is refused until the boxes are entered"
+    form_line: "Form 8812 Line 21"
+    type: "formula"
+    expression: "max(min(min(unused, cap), max(phase_in, max(payroll + wages * rate + se_ded - eic - excess_ss, 0) * gate)) - final, 0)"
+    inputs:
+      unused: { ref: "fed.2023.credits.actc.unused" }
+      cap: { ref: "fed.2023.credits.actc.cap" }
+      phase_in: { ref: "fed.2023.credits.actc.phase_in" }
+      payroll: { ref: "fed.2023.credits.actc.payroll_taxes" }
+      wages: { ref: "input.w2.wages_missing_payroll_tax" }
+      rate: { literal: "0.0765" }
+      se_ded: { ref: "fed.2023.se.deduction" }
+      eic: { ref: "fed.2023.credits.eic.final" }
+      excess_ss: { ref: "fed.2023.credits.excess_ss.total" }
+      gate: { ref: "fed.2023.credits.actc.three_children" }
+      final: { ref: "fed.2023.credits.actc.final" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

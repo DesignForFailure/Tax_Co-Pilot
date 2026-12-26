@@ -87,7 +87,9 @@ class W2Data(BaseModel):
     # None = left blank, which is not the same as a printed zero (a job outside
     # Social Security): Box 1 then stands in for boxes 3 and 7.
     social_security_wages: Decimal | None = None  # Box 3
-    social_security_tax: Decimal = Decimal("0")  # Box 4
+    # None = left blank, which is not the same as a printed zero (a job outside
+    # Social Security): Schedule 8812 Part II-B cannot be figured from a blank.
+    social_security_tax: Decimal | None = None  # Box 4
     medicare_wages: Decimal = Decimal("0")  # Box 5
     medicare_tax: Decimal = Decimal("0")  # Box 6
     tips: Decimal | None = None  # Box 7
@@ -323,6 +325,46 @@ class TaxReturnInput(BaseModel):
     def total_medicare_withheld(self) -> Decimal:
         """W-2 Box 6 total (regular 1.45% plus any 0.9% surtax withheld)."""
         return sum((w.medicare_tax for tp in self.taxpayers for w in tp.w2s), Decimal("0"))
+
+    def social_security_withheld_for(self, role: TaxpayerRole) -> Decimal:
+        """One person's W-2 Box 4 total (Schedule 3 line 11 is figured per person)."""
+        return sum(self._box_4_amounts(role), Decimal("0"))
+
+    def largest_social_security_withheld_for(self, role: TaxpayerRole) -> Decimal:
+        """The most any single W-2 of one person shows in Box 4."""
+        return max(self._box_4_amounts(role), default=Decimal("0"))
+
+    def _box_4_amounts(self, role: TaxpayerRole) -> list[Decimal]:
+        return [
+            w.social_security_tax or Decimal("0")
+            for tp in self.taxpayers
+            if tp.role == role
+            for w in tp.w2s
+        ]
+
+    def wages_missing_payroll_tax(self) -> Decimal:
+        """Wages on W-2s whose Box 4 is blank, or whose Box 6 is empty beside a Box 4 amount.
+
+        Per W-2 the larger of its Social Security wages and tips (boxes 3 and 7)
+        and its Medicare wages (Box 5), with Box 1 standing in for a blank box.
+        """
+        zero = Decimal("0")
+        total = zero
+        for tp in self.taxpayers:
+            for w in tp.w2s:
+                box_4 = w.social_security_tax
+                # Medicare wages always include Social Security wages, so a Box 4
+                # amount beside an empty Box 6 means Box 6 was not entered.
+                if box_4 is not None and not (box_4 > 0 and w.medicare_tax == 0):
+                    continue
+                ss_wages = (
+                    w.wages
+                    if w.social_security_wages is None
+                    else w.social_security_wages + (w.tips or zero)
+                )
+                medicare_wages = w.medicare_wages if w.medicare_wages > 0 else w.wages
+                total += max(ss_wages, medicare_wages)
+        return total
 
     def total_interest(self) -> Decimal:
         return sum(

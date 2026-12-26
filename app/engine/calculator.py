@@ -391,6 +391,15 @@ class CalculationEngine:
             self.resolved[f"input.w2.ss_wages_{person}"] = self.inputs.social_security_wages_for(
                 person
             )
+            self.resolved[f"input.w2.ss_withheld_{person}"] = (
+                self.inputs.social_security_withheld_for(person)
+            )
+            self.resolved[f"input.w2.ss_withheld_largest_{person}"] = (
+                self.inputs.largest_social_security_withheld_for(person)
+            )
+        self.resolved["input.w2.wages_missing_payroll_tax"] = (
+            self.inputs.wages_missing_payroll_tax()
+        )
         self.resolved["input.ssa.total_benefits"] = self.inputs.total_social_security_benefits()
         self.resolved["input.other_income"] = self.inputs.other_income
         self.resolved["input.adjustments.student_loan_interest"] = (

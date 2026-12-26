@@ -272,6 +272,12 @@ def check_computed_scenario(
     _check_aotc_under_24(inputs, year, resolved)
     _check_blank_ages(inputs, year, resolved)
     _check_education_students(inputs, year, resolved)
+    if resolved.get(f"fed.{year}.credits.actc.blank_box_effect", zero) > 0:
+        raise UnsupportedScenarioError(
+            "The additional child tax credit with three or more children depends on the "
+            "Social Security and Medicare tax withheld (Schedule 8812 Part II-B): enter "
+            "boxes 4 and 6 of every W-2, with 0 in box 4 where the W-2 shows none"
+        )
     if year == 2021:
         advance = inputs.advance_child_tax_credit or Decimal("0")
         allowed = resolved.get(f"fed.{year}.credits.ctc.after_phaseout", Decimal("0"))
