@@ -568,6 +568,7 @@ Tax_Co-Pilot/
     ├── test_se_tax.py
     ├── test_services_hardening.py
     ├── test_social_security_worksheet.py
+    ├── test_stale_custom_pack.py
     ├── test_state_ca_ny.py
     ├── test_state_corrections.py
     ├── test_state_credits.py

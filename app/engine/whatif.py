@@ -27,6 +27,7 @@ from decimal import Decimal
 
 from app.engine.calculator import CalculationEngine
 from app.engine.rule_loader import RulePack
+from app.engine.scenario_checks import check_computed_scenario
 from app.models.domain import FilingStatus, ScenarioComparison, ScenarioRun, TaxReturnInput
 
 
@@ -132,10 +133,13 @@ class WhatIfEngine:
 
         The rule packs already take the better of the two EIC amounts, so a
         run with combat pay present IS the elected-when-beneficial outcome.
-        The no-election EIC is read from the same run's trace (base tentative
-        x eligibility) rather than re-running with Box 12 Q zeroed — since
-        M26, combat pay also feeds the Form 8812 ACTC, where inclusion is
-        mandatory, so zeroing it would misstate the no-election scenario.
+        The no-election EIC is read from that run (base tentative x
+        eligibility), and the pack is evaluated once more with the credit
+        fixed at that amount, so every rule that reads the credit follows it:
+        Schedule 8812 line 24 subtracts it, and with three or more children a
+        smaller EIC can raise the additional child tax credit. Box 12 Q is not
+        zeroed for that second pass: combat pay stays in the Schedule 8812
+        earned income, where inclusion is mandatory.
         """
         if all(tp.nontaxable_combat_pay == Decimal("0") for tp in base.taxpayers):
             raise ValueError(
@@ -143,8 +147,7 @@ class WhatIfEngine:
                 "(W-2 Box 12 code Q) on at least one taxpayer"
             )
 
-        a_inp = deepcopy(base)
-        engine = CalculationEngine(self.fed, a_inp)
+        engine = CalculationEngine(self.fed, deepcopy(base))
         a_run = engine.run()
 
         yr = base.tax_year
@@ -153,37 +156,41 @@ class WhatIfEngine:
             engine.resolved.get(f"fed.{yr}.credits.eic.tentative", Decimal("0"))
             * engine.resolved.get(f"fed.{yr}.credits.eic.eligible", Decimal("0"))
         ).quantize(Decimal("1"))
-        eic_delta = a_eic - b_eic
+
+        without = CalculationEngine(self.fed, deepcopy(base))
+        without.evaluate(fixed={f"fed.{yr}.credits.eic.final": b_eic})
+        # A blank W-2 box can decide the credit on this side only: the smaller
+        # EIC leaves more of line 23 standing.
+        check_computed_scenario(base, yr, without.resolved)
+        a_refund = a_run.output.refund_or_owed
+        b_refund = without.resolved[f"fed.{yr}.refund_or_owed"]
 
         scenario_a = ScenarioRun(
             scenario_name="elect combat pay",
             filing_status=base.filing_status,
             total_tax=a_run.output.federal_tax,
-            refund_or_owed=a_run.output.refund_or_owed,
+            refund_or_owed=a_refund,
         )
         scenario_b = ScenarioRun(
             scenario_name="no election",
             filing_status=base.filing_status,
-            total_tax=a_run.output.federal_tax,
-            refund_or_owed=a_run.output.refund_or_owed - eic_delta,
+            total_tax=without.resolved[f"fed.{yr}.tax.after_credits"],
+            refund_or_owed=b_refund,
         )
 
-        # EIC is refundable, so the election moves the refund, not the tax.
-        savings = eic_delta
+        # Both credits are refundable, so the election moves the refund, not the tax.
+        savings = a_refund - b_refund
         recommendation = "elect combat pay" if savings > 0 else "no election"
 
-        diffs = [
-            {
-                "metric": "earned_income_credit",
-                "a": str(a_eic),
-                "b": str(b_eic),
-            },
-            {
-                "metric": "refund_or_owed",
-                "a": str(a_run.output.refund_or_owed),
-                "b": str(a_run.output.refund_or_owed - eic_delta),
-            },
-        ]
+        diffs = [{"metric": "earned_income_credit", "a": str(a_eic), "b": str(b_eic)}]
+        actc = f"fed.{yr}.credits.actc.final"
+        a_actc = engine.resolved.get(actc, Decimal("0"))
+        b_actc = without.resolved.get(actc, Decimal("0"))
+        if a_actc != b_actc:
+            diffs.append(
+                {"metric": "additional_child_tax_credit", "a": str(a_actc), "b": str(b_actc)}
+            )
+        diffs.append({"metric": "refund_or_owed", "a": str(a_refund), "b": str(b_refund)})
 
         return ScenarioComparison(
             scenario_a=scenario_a,

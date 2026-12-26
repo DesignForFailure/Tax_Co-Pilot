@@ -342,29 +342,52 @@ class TaxReturnInput(BaseModel):
             for w in tp.w2s
         ]
 
-    def wages_missing_payroll_tax(self) -> Decimal:
-        """Wages on W-2s whose Box 4 is blank, or whose Box 6 is empty beside a Box 4 amount.
+    def wages_missing_box_4(self) -> Decimal:
+        """Wages on W-2s whose Box 4 is blank: Social Security tax may have been withheld."""
+        return sum(
+            (
+                self._payroll_wage_base(w)
+                for tp in self.taxpayers
+                for w in tp.w2s
+                if w.social_security_tax is None
+            ),
+            Decimal("0"),
+        )
 
-        Per W-2 the larger of its Social Security wages and tips (boxes 3 and 7)
-        and its Medicare wages (Box 5), with Box 1 standing in for a blank box.
+    def wages_missing_box_6(self) -> Decimal:
+        """Wages on W-2s whose Box 6 is empty although the W-2 points to Medicare tax.
+
+        Box 6 has no blank state, so an empty one counts as not entered when Box 4
+        is blank too, when Box 4 holds an amount, or when Medicare wages were
+        entered. A W-2 with 0 typed in Box 4 and nothing in boxes 5 and 6 is taken
+        to have no Medicare tax withheld.
         """
         zero = Decimal("0")
         total = zero
         for tp in self.taxpayers:
             for w in tp.w2s:
                 box_4 = w.social_security_tax
-                # Medicare wages always include Social Security wages, so a Box 4
-                # amount beside an empty Box 6 means Box 6 was not entered.
-                if box_4 is not None and not (box_4 > 0 and w.medicare_tax == 0):
-                    continue
-                ss_wages = (
-                    w.wages
-                    if w.social_security_wages is None
-                    else w.social_security_wages + (w.tips or zero)
-                )
-                medicare_wages = w.medicare_wages if w.medicare_wages > 0 else w.wages
-                total += max(ss_wages, medicare_wages)
+                # Medicare wages always include Social Security wages, and Box 6 is
+                # 1.45% of Box 5: either one beside an empty Box 6 means Box 6 was
+                # not entered.
+                if w.medicare_tax == 0 and (box_4 is None or box_4 > 0 or w.medicare_wages > 0):
+                    total += self._payroll_wage_base(w)
         return total
+
+    @staticmethod
+    def _payroll_wage_base(w: W2Data) -> Decimal:
+        """The most one W-2's wages subject to Social Security or Medicare tax can be.
+
+        The larger of its Social Security wages and tips (boxes 3 and 7) and its
+        Medicare wages (Box 5), with Box 1 standing in for a blank box.
+        """
+        ss_wages = (
+            w.wages
+            if w.social_security_wages is None
+            else w.social_security_wages + (w.tips or Decimal("0"))
+        )
+        medicare_wages = w.medicare_wages if w.medicare_wages > 0 else w.wages
+        return max(ss_wages, medicare_wages)
 
     def total_interest(self) -> Decimal:
         return sum(

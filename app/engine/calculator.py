@@ -37,6 +37,7 @@ Future improvements:
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -126,13 +127,19 @@ class CalculationEngine:
         self._filing_status: str = inputs.filing_status.value
         self._evaluating: list[str] = []
 
-    def evaluate(self) -> None:
+    def evaluate(self, fixed: Mapping[str, Decimal] | None = None) -> None:
         """Resolve inputs and evaluate every rule, without sealing a run.
 
         Useful for exercising rule mechanics against partial packs; a full
         return must go through run(), which enforces headline outputs.
+
+        ``fixed`` holds values that stand in for rules of the same id: such a
+        rule is not evaluated and leaves no trace, and every rule that reads it
+        sees the given value. A what-if uses it to follow one changed amount
+        through the rest of the pack.
         """
         self._resolve_inputs()
+        self.resolved.update(fixed or {})
         for rule_id in self.rp.rule_order:
             self._evaluate_rule(self.rp.rules[rule_id])
 
@@ -397,9 +404,8 @@ class CalculationEngine:
             self.resolved[f"input.w2.ss_withheld_largest_{person}"] = (
                 self.inputs.largest_social_security_withheld_for(person)
             )
-        self.resolved["input.w2.wages_missing_payroll_tax"] = (
-            self.inputs.wages_missing_payroll_tax()
-        )
+        self.resolved["input.w2.wages_missing_box_4"] = self.inputs.wages_missing_box_4()
+        self.resolved["input.w2.wages_missing_box_6"] = self.inputs.wages_missing_box_6()
         self.resolved["input.ssa.total_benefits"] = self.inputs.total_social_security_benefits()
         self.resolved["input.other_income"] = self.inputs.other_income
         self.resolved["input.adjustments.student_loan_interest"] = (

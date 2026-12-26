@@ -7,7 +7,7 @@ The engine prefers an explicit refusal to a plausible but wrong number.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from app.engine.rule_loader import RulePackError
 from app.models.domain import (
@@ -268,6 +268,7 @@ def check_computed_scenario(
             "another taxpayer: answer that question (IRS Publication 596)"
         )
     _check_ira_with_benefits(inputs, year, resolved)
+    _check_pack_has_later_fixes(inputs, year, resolved)
     _check_savers_answers(inputs, year, resolved)
     _check_aotc_under_24(inputs, year, resolved)
     _check_blank_ages(inputs, year, resolved)
@@ -306,6 +307,56 @@ def _check_ira_with_benefits(
             "Unsupported: this rule pack does not apply IRS Publication 590-A Appendix B "
             "(IRA deduction with a workplace plan and Social Security benefits). Use the "
             "standard federal pack, or a copy made from it after this update"
+        )
+
+
+def _check_pack_has_later_fixes(
+    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+) -> None:
+    """Refuse on a pack copied before three fixes where its result would be the old one.
+
+    The notices and the page describe the standard pack, so an older copy must
+    not answer in their name. A pack that has no such credit at all is left alone.
+    """
+    zero = Decimal("0")
+    remedy = "Use the standard federal pack, or a copy made from it after this update"
+    care = f"fed.{year}.credits.care."
+    if (
+        inputs.can_be_claimed_as_dependent
+        and inputs.dependent_care_expenses > 0
+        and care + "final" in resolved
+        and care + "earned_primary" not in resolved
+    ):
+        raise UnsupportedScenarioError(
+            "Unsupported: this rule pack does not figure the dependent care credit for a "
+            f"filer who can be claimed as a dependent (Form 2441). {remedy}"
+        )
+    if (
+        inputs.llc_expenses > 0
+        and _no_student_with_tin(inputs)
+        and resolved.get(f"fed.{year}.credits.edu.llc", zero) > 0
+    ):
+        raise UnsupportedScenarioError(
+            "Unsupported: this rule pack gives a lifetime learning credit although nobody "
+            f"on the return can be a student with an SSN or ITIN (Form 8863). {remedy}"
+        )
+    actc = f"fed.{year}.credits.actc."
+    given = resolved.get(actc + "final")
+    unused = resolved.get(actc + "unused")
+    cap = resolved.get(actc + "cap")
+    if (
+        year > 2021
+        and inputs.qualifying_children >= 3
+        and actc + "part_iib" not in resolved
+        and given is not None
+        and unused is not None
+        and cap is not None
+        # At line 17 already: Part II-B could not add anything.
+        and given < min(unused, cap)
+    ):
+        raise UnsupportedScenarioError(
+            "Unsupported: this rule pack does not figure Schedule 8812 Part II-B (additional "
+            f"child tax credit with three or more children). {remedy}"
         )
 
 
@@ -425,14 +476,36 @@ def _check_blank_ages(
 ) -> None:
     """Refuse where a blank age changes the IRA deduction."""
     zero = Decimal("0")
+    prefix = f"fed.{year}.adjustments.ira_"
     paid_by_role = {
-        TaxpayerRole.PRIMARY: ("ira_primary", inputs.adjustments.ira_contributions),
-        TaxpayerRole.SPOUSE: ("ira_spouse", inputs.adjustments.spouse_ira_contributions),
+        TaxpayerRole.PRIMARY: ("primary", "spouse", inputs.adjustments.ira_contributions),
+        TaxpayerRole.SPOUSE: ("spouse", "primary", inputs.adjustments.spouse_ira_contributions),
     }
     for tp in inputs.taxpayers:
-        rule, paid = paid_by_role[tp.role]
-        allowed = resolved.get(f"fed.{year}.adjustments.{rule}", zero)
-        if tp.age_at_year_end is None and not tp.is_65_or_older and zero < allowed < paid:
+        if tp.age_at_year_end is not None or tp.is_65_or_older:
+            continue
+        who, other, paid = paid_by_role[tp.role]
+        allowed = resolved.get(prefix + who, zero)
+        # The compensation limit does not depend on age, so a deduction held down
+        # by it is not a reason to ask. A pack without that limit has no such rule.
+        ceiling = min(paid, resolved.get(f"{prefix}{who}_line5", paid))
+        own_limit_open = zero < allowed < ceiling.quantize(Decimal("1"), ROUND_HALF_UP)
+        # The lower-paid spouse's limit subtracts this person's contributions up
+        # to this person's own limit (IRC 219(c)(1)(B)(ii)), which is higher from
+        # age 50. That matters only where more could be subtracted (less than was
+        # paid and than this person's pay was), and the other deduction would fall.
+        own_pay = max(resolved.get(f"{prefix}{who}_comp", zero), zero)
+        other_limit = resolved.get(f"{prefix}{other}_line5", zero)
+        subtracted = own_pay - (
+            other_limit - max(resolved.get(f"{prefix}{other}_comp", zero), zero)
+        )
+        more = min(paid, own_pay) - subtracted
+        other_limit_open = (
+            resolved.get(f"{prefix}{other}_lower", zero) > 0
+            and more > 0
+            and other_limit - more < resolved.get(prefix + other, zero)
+        )
+        if own_limit_open or other_limit_open:
             raise UnsupportedScenarioError(
                 "The IRA limit is higher from age 50: enter the age at year end"
             )
@@ -679,6 +752,7 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     claimed = inputs.can_be_claimed_as_dependent and not inputs.dependency_not_claimed
 
     return {
+        "input.flag.joint_return": _flag(mfj),
         "input.flag.eic_married_ok": _flag(eic_married_ok),
         "input.flag.unmarried_ok": _flag(unmarried_ok),
         "input.flag.care_married_ok": _flag(care_married_ok),
@@ -711,6 +785,9 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         "input.ira.spouse_covered": _flag(covered_s),
         "input.ira.primary_age_50": _flag(over_49(primary)),
         "input.ira.spouse_age_50": _flag(over_49(spouse)),
+        # IRC 219(f)(7): nontaxable combat pay is compensation of the person paid it.
+        "input.ira.primary_combat_pay": sum((tp.nontaxable_combat_pay for tp in primary), zero),
+        "input.ira.spouse_combat_pay": sum((tp.nontaxable_combat_pay for tp in spouse), zero),
         "input.savers.first": savers[0] if savers else zero,
         "input.savers.second": savers[1] if len(savers) > 1 else zero,
         "input.ctc.children_under_6": Decimal(

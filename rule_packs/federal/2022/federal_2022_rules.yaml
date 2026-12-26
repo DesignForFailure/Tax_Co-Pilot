@@ -750,6 +750,96 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
+  - id: "fed.2022.adjustments.ira_primary_comp"
+    description: "Primary taxpayer: own compensation for the IRA limit, which is wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7))"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "earned - se_ded + combat"
+    inputs:
+      earned: { ref: "input.earned_income.primary" }
+      se_ded: { ref: "fed.2022.se.primary_deduction" }
+      combat: { ref: "input.ira.primary_combat_pay" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.adjustments.ira_spouse_comp"
+    description: "Spouse: own compensation for the IRA limit, which is wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7))"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "earned - se_ded + combat"
+    inputs:
+      earned: { ref: "input.earned_income.spouse" }
+      se_ded: { ref: "fed.2022.se.spouse_deduction" }
+      combat: { ref: "input.ira.spouse_combat_pay" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.adjustments.ira_primary_lower"
+    description: "Primary taxpayer: 1 on a joint return when this person's compensation is less than the other spouse's, else 0 (IRC 219(c)(2))"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "min(max(theirs - own, zero), one) * joint"
+    inputs:
+      own: { ref: "fed.2022.adjustments.ira_primary_comp" }
+      theirs: { ref: "fed.2022.adjustments.ira_spouse_comp" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_UP"
+    rounding_precision: 0
+
+  - id: "fed.2022.adjustments.ira_spouse_lower"
+    description: "Spouse: 1 on a joint return when this person's compensation is less than the other spouse's, else 0 (IRC 219(c)(2))"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "min(max(theirs - own, zero), one) * joint"
+    inputs:
+      own: { ref: "fed.2022.adjustments.ira_spouse_comp" }
+      theirs: { ref: "fed.2022.adjustments.ira_primary_comp" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_UP"
+    rounding_precision: 0
+
+  - id: "fed.2022.adjustments.ira_primary_line5"
+    description: "Primary taxpayer: compensation limit of the IRA deduction. Own compensation; the lower-paid spouse on a joint return adds the other spouse's compensation less the other's IRA contributions, counted up to the other's own limit (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5 and Appendix B Worksheet 2 line 5). The other spouse's Roth IRA contributions have no field and are not subtracted. A return that is not joint counts all compensation entered on it"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "max(own, zero) + lower * max(theirs - min(their_paid, full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
+    inputs:
+      own: { ref: "fed.2022.adjustments.ira_primary_comp" }
+      theirs: { ref: "fed.2022.adjustments.ira_spouse_comp" }
+      lower: { ref: "fed.2022.adjustments.ira_primary_lower" }
+      their_paid: { ref: "input.ira.spouse_contributions" }
+      full: { literal: "6000" }
+      catchup: { literal: "1000" }
+      their_age: { ref: "input.ira.spouse_age_50" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.adjustments.ira_spouse_line5"
+    description: "Spouse: compensation limit of the IRA deduction. Own compensation; the lower-paid spouse on a joint return adds the other spouse's compensation less the other's IRA contributions, counted up to the other's own limit (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5 and Appendix B Worksheet 2 line 5). The other spouse's Roth IRA contributions have no field and are not subtracted. A return that is not joint counts all compensation entered on it"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "max(own, zero) + lower * max(theirs - min(their_paid, full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
+    inputs:
+      own: { ref: "fed.2022.adjustments.ira_spouse_comp" }
+      theirs: { ref: "fed.2022.adjustments.ira_primary_comp" }
+      lower: { ref: "fed.2022.adjustments.ira_spouse_lower" }
+      their_paid: { ref: "input.adjustments.ira_contributions" }
+      full: { literal: "6000" }
+      catchup: { literal: "1000" }
+      their_age: { ref: "input.ira.primary_age_50" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
   - id: "fed.2022.adjustments.ira_primary_only"
     description: "1 when the primary taxpayer is not covered but a spouse participation applies"
     form_line: "IRA Deduction Worksheet"
@@ -786,13 +876,14 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2022.adjustments.ira_primary"
-    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout)"
+    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout), not more than that person's compensation limit"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)))"
+    expression: "min(paid, max(units * ten, floor * min(units, one)), line5)"
     inputs:
       paid: { ref: "input.adjustments.ira_contributions" }
       units: { ref: "fed.2022.adjustments.ira_primary_units" }
+      line5: { ref: "fed.2022.adjustments.ira_primary_line5" }
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
@@ -835,13 +926,14 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2022.adjustments.ira_spouse"
-    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout)"
+    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout), not more than that person's compensation limit"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)))"
+    expression: "min(paid, max(units * ten, floor * min(units, one)), line5)"
     inputs:
       paid: { ref: "input.ira.spouse_contributions" }
       units: { ref: "fed.2022.adjustments.ira_spouse_units" }
+      line5: { ref: "fed.2022.adjustments.ira_spouse_line5" }
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
@@ -1553,7 +1645,7 @@ rules:
 
   - id: "fed.2022.credits.actc.phase_in"
     description: "15% of earned income above $2,500 (Form 8812 Lines 19 and 20)"
-    form_line: "Form 8812 Line 19"
+    form_line: "Form 8812 Line 20"
     type: "formula"
     expression: "max((earned - floor) * rate, 0)"
     inputs:
@@ -1566,7 +1658,7 @@ rules:
   # Schedule 8812 Part II-B (three or more qualifying children), lines 21-26.
   - id: "fed.2022.credits.actc.three_children"
     description: "1 when line 16b counts three or more qualifying children, else 0 (Schedule 8812, question after line 20)"
-    form_line: "Form 8812 Line 20"
+    form_line: "Form 8812 Part II-B gate (after line 20)"
     type: "formula"
     expression: "min(max(children - two, 0), one)"
     inputs:
@@ -1656,17 +1748,19 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2022.credits.actc.blank_box_effect"
-    description: "How much the additional child tax credit could rise if every W-2 with a blank box 4 (or an empty box 6 beside a box 4 amount) carried the full 7.65% employee Social Security and Medicare tax (IRC 3101(a), (b)(1)). Above zero the return is refused until the boxes are entered"
-    form_line: "Form 8812 Line 21"
+    description: "How much the additional child tax credit could rise if the W-2 boxes left blank were filled in: at most 6.2% of the wages on a W-2 whose box 4 is blank and 1.45% of the wages on a W-2 whose box 6 is empty (IRC 3101(a), (b)(1)). Above zero the return is refused until the boxes are entered"
+    form_line: "Form 8812 Line 21 (blank-box check)"
     type: "formula"
-    expression: "max(min(min(unused, cap), max(phase_in, max(payroll + wages * rate + se_ded - eic - excess_ss, 0) * gate)) - final, 0)"
+    expression: "max(min(min(unused, cap), max(phase_in, max(payroll + wages4 * ss_rate + wages6 * medicare_rate + se_ded - eic - excess_ss, 0) * gate)) - final, 0)"
     inputs:
       unused: { ref: "fed.2022.credits.actc.unused" }
       cap: { ref: "fed.2022.credits.actc.cap" }
       phase_in: { ref: "fed.2022.credits.actc.phase_in" }
       payroll: { ref: "fed.2022.credits.actc.payroll_taxes" }
-      wages: { ref: "input.w2.wages_missing_payroll_tax" }
-      rate: { literal: "0.0765" }
+      wages4: { ref: "input.w2.wages_missing_box_4" }
+      ss_rate: { literal: "0.062" }
+      wages6: { ref: "input.w2.wages_missing_box_6" }
+      medicare_rate: { literal: "0.0145" }
       se_ded: { ref: "fed.2022.se.deduction" }
       eic: { ref: "fed.2022.credits.eic.final" }
       excess_ss: { ref: "fed.2022.credits.excess_ss.total" }

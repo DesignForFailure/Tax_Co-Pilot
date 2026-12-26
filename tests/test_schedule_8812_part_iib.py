@@ -14,8 +14,9 @@ from pathlib import Path
 import pytest
 from starlette.datastructures import FormData
 
-from app.engine.calculator import known_input_refs
+from app.engine.calculator import CalculationEngine, known_input_refs
 from app.engine.scenario_checks import UnsupportedScenarioError
+from app.engine.whatif import WhatIfEngine
 from app.models.domain import (
     AdjustmentsData,
     Form1099INTData,
@@ -335,6 +336,186 @@ def test_blank_box_wages_use_the_larger_wage_base(year: int) -> None:
         values(_family(year, "mfs", _w2("6000", None, "0", None, "12000")))
 
 
+# Each blank box is bounded by its own rate: box 4 by 6.2% and box 6 by 1.45%
+# of the W-2's wages, on top of what the other box already shows.
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_box_4_entered_and_box_6_empty_cannot_reach_line_20(year: int) -> None:
+    """Wages 20,000, box 4 1,240.00: line 20 = 15% x 17,500 = 2,625.
+
+    Box 6 is at most 1.45% x 20,000 = 290, so line 21 is at most 1,530.
+    """
+    got = values(_family(year, "mfs", _w2("20000", "1240.00")))
+    assert got["credits.actc.payroll_taxes"] == 1240
+    assert got["credits.actc.part_iib"] == 1240
+    assert got["credits.actc.blank_box_effect"] == 0
+    assert got["credits.actc.final"] == 2625
+    assert got["refund_or_owed"] == 2625
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_box_6_entered_and_box_4_blank_cannot_reach_line_20(year: int) -> None:
+    """Wages 6,000, box 6 87.00: line 20 = 525; box 4 is at most 372, so 459."""
+    got = values(_family(year, "mfs", _w2("6000", None, "87.00")))
+    assert got["credits.actc.blank_box_effect"] == 0
+    assert got["credits.actc.final"] == 525
+    # The same W-2 with boxes 3 and 5 printed, and with box 4 entered instead.
+    printed = values(_family(year, "mfs", _w2("6000", None, "87.00", "6000", "6000")))
+    assert printed["credits.actc.final"] == 525
+    assert values(_family(year, "mfs", _w2("6000", "372.00")))["credits.actc.final"] == 525
+
+
+def test_one_blank_box_is_still_refused_when_it_could_matter() -> None:
+    # Box 6 58.00 plus 6.2% x 4,000 = 248 is 306, above line 20 = 225.
+    with pytest.raises(UnsupportedScenarioError, match="boxes 4 and 6"):
+        values(_family(2024, "mfs", _w2("4000", None, "58.00")))
+    # 72.50 + 310 = 382.50 rounds to 383, above line 20 = 375.
+    with pytest.raises(UnsupportedScenarioError, match="boxes 4 and 6"):
+        values(_family(2024, "mfs", _w2("5000", None, "72.50", "5000", "5000")))
+    assert values(_family(2024, "mfs", _w2("5000", "310.00", "72.50")))["credits.actc.final"] == 383
+    # Wages 30,000, box 4 1,860.00: 1,860 + 435 = 2,295 is below line 20 = 4,125.
+    got = values(_family(2024, "mfs", _w2("30000", "1860.00", "0", "30000", "30000")))
+    assert got["credits.actc.final"] == 4125
+
+
+def test_medicare_wages_beside_an_empty_box_6_are_not_taken_as_no_tax() -> None:
+    """A job outside Social Security: box 1 2,500, box 4 a printed 0, box 5 6,000.
+
+    Box 6 is 1.45% x 6,000 = 87.00. Line 20 is zero, line 21 = 0 + 87, line 24
+    is zero (no EIC when married filing separately), so the credit is 87.
+    """
+    with pytest.raises(UnsupportedScenarioError, match="enter boxes 4 and 6 of every W-2"):
+        values(_family(2024, "mfs", _w2("2500", "0", "0", None, "6000")))
+    got = values(_family(2024, "mfs", _w2("2500", "0", "87.00", None, "6000")))
+    assert got["credits.actc.final"] == 87
+    # Known limit: with boxes 5 and 6 both empty the printed 0 in box 4 is taken
+    # to mean no Medicare tax either. With box 6 = 1.45% x 2,500 the credit is 36.
+    assert values(_family(2024, "mfs", _w2("2500", "0")))["credits.actc.final"] == 0
+    assert values(_family(2024, "mfs", _w2("2500", "0", "36.25")))["credits.actc.final"] == 36
+
+
+def test_wages_missing_each_box_are_totalled_separately() -> None:
+    def missing(*w2s: W2Data) -> tuple[int, int]:
+        inputs = _family(2024, "mfs", *w2s)
+        return int(inputs.wages_missing_box_4()), int(inputs.wages_missing_box_6())
+
+    assert missing(_w2("1000")) == (1000, 1000)
+    assert missing(_w2("1000", "62.00")) == (0, 1000)
+    assert missing(_w2("1000", None, "14.50")) == (1000, 0)
+    assert missing(_w2("1000", "62.00", "14.50")) == (0, 0)
+    assert missing(_w2("1000", "0")) == (0, 0)
+    assert missing(_w2("1000", "0", "0", None, "4000")) == (0, 4000)
+    # The larger of boxes 3 + 7 and box 5, box 1 standing in for a blank one.
+    assert missing(_w2("1000", None, "0", "3000", "2000")) == (3000, 3000)
+    assert missing(_w2("1000", None, "0", None, "2000"), _w2("500", "31.00")) == (2000, 2500)
+
+
+# ─── Line labels in the audit trace ──────────────────────────
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_trace_labels_match_the_form(year: int) -> None:
+    """Wages 12,500: line 19 is 10,000, line 20 is 1,500, line 21 is 775 + 181.25."""
+    engine = CalculationEngine(PACKS[year], _family(year, "mfs", _w2("12500", "775", "181.25")))
+    labelled: dict[str, list[str]] = {}
+    for node in engine.run().trace:
+        labelled.setdefault(node.form_line, []).append(node.result["value"])
+    assert labelled["Form 8812 Line 20"] == ["1500"]
+    assert labelled["Form 8812 Line 21"] == ["956"]
+    assert labelled["Form 8812 Line 25"] == ["956"]
+    assert "Form 8812 Line 19" not in labelled
+
+
+# ─── What-if: the combat pay election and line 24 ────────────
+
+
+def _soldier(
+    year: int, box1: str, fica_wages: str, combat: str, children: int = 3,
+    withheld: bool = True,
+) -> TaxReturnInput:
+    """Single, age 40; boxes 4 and 6 are 6.2% and 1.45% of boxes 3 and 5."""
+    pay = Decimal(fica_wages)
+    w2 = _w2(
+        box1,
+        str(pay * Decimal("0.062")) if withheld else None,
+        str(pay * Decimal("0.0145")) if withheld else "0",
+        fica_wages,
+        fica_wages,
+    )
+    return _family(
+        year, "single", w2, children=children, nontaxable_combat_pay=Decimal(combat),
+        is_active_duty_military=True,
+    )
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_whatif_no_election_refigures_the_additional_child_tax_credit(year: int) -> None:
+    """Box 1 zero, boxes 3 and 5 3,000 (186.00 and 43.50 withheld), combat pay 3,000.
+
+    Elected: EIC Table 3,000-3,050, three children, 1,361; line 18a 3,000, line
+    20 = 75; line 23 = 230 (229.50), line 24 = 1,361, line 25 = 0; refund 1,436.
+    Not elected: no earned income for the EIC, so line 24 = 0, line 25 = 230,
+    line 26 = 230; refund 230. Combat pay stays on line 18a either way.
+    """
+    comp = WhatIfEngine(PACKS[year]).compare_combat_pay_election(
+        _soldier(year, "0", "3000", "3000")
+    )
+    assert comp.scenario_a.refund_or_owed == 1436
+    assert comp.scenario_b.refund_or_owed == 230
+    assert comp.savings == 1206
+    assert comp.recommendation == "elect combat pay"
+    assert comp.diffs == [
+        {"metric": "earned_income_credit", "a": "1361", "b": "0"},
+        {"metric": "additional_child_tax_credit", "a": "75", "b": "230"},
+        {"metric": "refund_or_owed", "a": "1436", "b": "230"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("box1", "fica_wages", "combat", "children", "elected", "not_elected"),
+    [
+        # EIC 45% x 5,025 = 2,261 and line 20 = 375; without it 310 + 72.50 = 383.
+        ("0", "5000", "5000", 3, 2636, 383),
+        # EIC 2,036 (4,500-4,550) and line 20 = 300; without the election the EIC
+        # is 236 (500-550) and line 25 = 620 + 145 - 236 = 529.
+        ("500", "10000", "4000", 3, 2336, 765),
+        # Line 25 = 248 + 58 - 236 = 70 stays under line 20 = 225: the EIC alone,
+        # 1,811 against 236, separates the two.
+        ("500", "4000", "3500", 3, 2036, 461),
+        # Two children: Part II-B is closed. EIC 40% x 3,025 = 1,210.
+        ("0", "3000", "3000", 2, 1285, 75),
+    ],
+)
+def test_whatif_no_election_cases(
+    box1: str, fica_wages: str, combat: str, children: int, elected: int, not_elected: int
+) -> None:
+    comp = WhatIfEngine(PACKS[2024]).compare_combat_pay_election(
+        _soldier(2024, box1, fica_wages, combat, children)
+    )
+    assert comp.scenario_a.refund_or_owed == elected
+    assert comp.scenario_b.refund_or_owed == not_elected
+    assert comp.savings == elected - not_elected
+    assert comp.scenario_a.total_tax == comp.scenario_b.total_tax == 0
+
+
+def test_whatif_2021_differs_by_the_eic_only() -> None:
+    """2021 has no Part II-B: 9,000 of child tax credit and 5,600 of rebate either way."""
+    inputs = _soldier(2021, "0", "3000", "3000")
+    comp = WhatIfEngine(PACKS[2021]).compare_combat_pay_election(inputs)
+    assert comp.scenario_a.refund_or_owed == 9000 + 5600 + 1361
+    assert comp.scenario_b.refund_or_owed == 9000 + 5600
+    assert [d["metric"] for d in comp.diffs] == ["earned_income_credit", "refund_or_owed"]
+
+
+def test_whatif_refuses_blank_boxes_that_matter_only_without_the_election() -> None:
+    """Elected, the EIC of 1,361 swallows any 7.65% of 3,000; not elected, 230 counts."""
+    inputs = _soldier(2024, "0", "3000", "3000", withheld=False)
+    assert values(inputs)["credits.actc.final"] == 75
+    with pytest.raises(UnsupportedScenarioError, match="boxes 4 and 6"):
+        WhatIfEngine(PACKS[2024]).compare_combat_pay_election(inputs)
+
+
 # ─── Entering box 4 ──────────────────────────────────────────
 
 
@@ -388,7 +569,8 @@ def test_new_inputs_are_in_the_reference_catalog() -> None:
         "ss_withheld_spouse",
         "ss_withheld_largest_primary",
         "ss_withheld_largest_spouse",
-        "wages_missing_payroll_tax",
+        "wages_missing_box_4",
+        "wages_missing_box_6",
     ):
         assert f"input.w2.{name}" in refs
 

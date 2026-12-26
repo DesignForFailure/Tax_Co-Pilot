@@ -336,6 +336,174 @@ def test_worksheets_1_and_3_share_line_1(year: int, wages: int, deduction: int) 
     assert got["agi.total"] == wages + 14000 - deduction
 
 
+# ── Worksheet 2 line 5: each spouse's own compensation limit ─
+
+
+# Joint; filer 67, covered, wages 4,500, benefits 30,000, interest 40,000, pays
+# 7,000; spouse 66, wages 3,000, not covered. Worksheet 1: line 1 47,500; line 6
+# 62,500; line 8 30,500; line 10 18,500; line 13 6,000; line 14 15,725; line 17
+# 21,725; line 19 69,225, under the joint range in every year. Worksheet 2
+# line 5: the filer is the higher-paid spouse, so 4,500. Worksheet 3: line 3
+# 43,000; line 8 58,000; line 10 26,000; line 12 14,000; line 16 11,900;
+# line 19 17,900. 2024 tax: 60,900 - 32,300 = 28,600; 2,320 + 12% x 5,425.
+@pytest.mark.parametrize("year", YEARS)
+def test_higher_paid_spouse_is_limited_to_own_compensation(year: int) -> None:
+    filer = _person(4500, 30000, covered_by_retirement_plan=True, is_65_or_older=True)
+    filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("40000"))]
+    got = values(
+        make(
+            year,
+            "mfj",
+            primary=filer,
+            spouse=_person(3000, 0, covered_by_retirement_plan=False, is_65_or_older=True),
+            adjustments=_ira(7000),
+        )
+    )
+    assert got["adjustments.ira_magi"] == 69225
+    assert got["adjustments.ira_primary_lower"] == 0
+    assert got["adjustments.ira_primary_line5"] == 4500
+    assert got["adjustments.ira_primary"] == 4500
+    assert got["adjustments.ira"] == 4500
+    assert got["gross_income.social_security"] == 17900
+    assert got["agi.total"] == 60900
+    if year == 2024:
+        assert got["taxable_income"] == 28600
+        assert got["tax.brackets"] == 2971
+
+
+# 2024 joint, both 60; filer covered, wages 9,000, interest 150,000, benefits
+# 24,000, pays 8,000; spouse without pay, not covered, pays 8,000. Worksheet 1:
+# line 1 159,000; line 6 171,000; line 8 139,000; line 10 127,000; line 13
+# 6,000; line 14 107,950; line 17 20,400 (85% of benefits); line 19 179,400.
+# Filer: at or over $143,000, nothing. Spouse: under $230,000, so 8,000 by
+# income, but line 5 is 0 + 9,000 - 8,000 = 1,000. Worksheet 3 line 19 20,400.
+def test_lower_paid_spouse_adds_the_others_pay_less_the_others_contributions() -> None:
+    filer = _person(9000, 24000, covered_by_retirement_plan=True, age_at_year_end=60)
+    filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("150000"))]
+    spouse: dict[str, object] = {"covered_by_retirement_plan": False, "age_at_year_end": 60}
+    got = values(make(2024, "mfj", primary=filer, spouse=spouse, adjustments=_ira(8000, 8000)))
+    assert got["adjustments.ira_magi"] == 179400
+    assert got["adjustments.ira_primary"] == 0
+    assert got["adjustments.ira_spouse_lower"] == 1
+    assert got["adjustments.ira_spouse_line5"] == 1000
+    assert got["adjustments.ira_spouse"] == 1000
+    assert got["adjustments.ira"] == 1000
+    assert got["gross_income.social_security"] == 20400
+    assert got["agi.total"] == 178400
+
+
+# The limit is general law (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5), not
+# only Appendix B: joint returns without a plan or benefits, everyone aged 40.
+#   5,000 / 5,000 paying 7,000 / 1,000: equal pay, so each is limited to their own.
+#   10,000 / 0 paying 7,000 / 7,000: the spouse has 0 + 10,000 - 7,000 = 3,000.
+#   10,000 / 0 paying 0 / 7,000: nothing to subtract, the full limit.
+#   100,000 / 0 paying 7,000 / 7,000: 93,000 is left, both in full.
+#   3,000 / 20,000 paying 7,000 / 2,000: the filer has 3,000 + 20,000 - 2,000.
+#   3,000 / 9,000 paying 7,000 / 7,000: the filer has 3,000 + 9,000 - 7,000 = 5,000.
+@pytest.mark.parametrize(
+    ("pay", "paid", "deducted"),
+    [
+        ((5000, 5000), (7000, 1000), (5000, 1000)),
+        ((10000, 0), (7000, 7000), (7000, 3000)),
+        ((10000, 0), (0, 7000), (0, 7000)),
+        ((100000, 0), (7000, 7000), (7000, 7000)),
+        ((3000, 20000), (7000, 2000), (7000, 2000)),
+        ((3000, 9000), (7000, 7000), (5000, 7000)),
+    ],
+)
+def test_compensation_limit_per_spouse_without_a_plan_or_benefits(
+    pay: tuple[int, int], paid: tuple[int, int], deducted: tuple[int, int]
+) -> None:
+    got = values(
+        make(
+            2024,
+            "mfj",
+            primary=_person(pay[0], 0),
+            spouse=_person(pay[1], 0) if pay[1] else {},
+            adjustments=_ira(*paid),
+        )
+    )
+    assert got["adjustments.ira_primary"] == deducted[0]
+    assert got["adjustments.ira_spouse"] == deducted[1]
+    assert got["adjustments.ira"] == sum(deducted)
+    assert got["agi.total"] == sum(pay) - sum(deducted)
+
+
+# The other spouse's contributions count up to that spouse's own limit only
+# (IRC 219(c)(1)(B)(ii): the deduction and designated nondeductible amount).
+# 2023: the limit is 6,500, or 7,500 from age 50. Wages 9,000 / 0, both pay 7,500.
+@pytest.mark.parametrize(("age", "own", "spouse"), [(40, 6500, 2500), (55, 7500, 1500)])
+def test_other_spouses_contributions_count_up_to_their_limit(
+    age: int, own: int, spouse: int
+) -> None:
+    got = values(
+        make(
+            2023,
+            "mfj",
+            primary=_person(9000, 0, age_at_year_end=age),
+            spouse={"age_at_year_end": 55},
+            adjustments=_ira(7500, 7500),
+        )
+    )
+    assert got["adjustments.ira_primary"] == own
+    assert got["adjustments.ira_spouse_line5"] == spouse
+    assert got["adjustments.ira_spouse"] == spouse
+
+
+# One person's return: pay of 3,000 limits a 7,000 contribution in every status
+# that is not joint, as before. Nontaxable combat pay is compensation of the
+# person paid it (IRC 219(f)(7)): on a joint return 2,000 of wages and 4,000 of
+# combat pay support 6,000, and the spouse without pay has 6,000 - 6,000 left.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "hoh", "mfs", "qss"])
+def test_one_person_is_limited_to_own_pay(year: int, status: str) -> None:
+    got = values(
+        make(
+            year,
+            status,
+            primary=_person(3000, 0),
+            adjustments=_ira(7000),
+            other_dependents=1 if status in ("hoh", "qss") else 0,
+        )
+    )
+    assert got["adjustments.ira_primary_line5"] == 3000
+    assert got["adjustments.ira"] == 3000
+
+
+def test_combat_pay_counts_for_the_person_paid_it() -> None:
+    soldier = _person(2000, 0, nontaxable_combat_pay=Decimal("4000"))
+    got = values(make(2024, "mfj", primary=soldier, adjustments=_ira(7000, 7000)))
+    assert got["adjustments.ira_primary_comp"] == 6000
+    assert got["adjustments.ira_primary"] == 6000
+    assert got["adjustments.ira_spouse"] == 0
+    assert got["adjustments.ira"] == 6000
+
+
+# A blank age is asked for only where the age could change a deduction. Pay of
+# 3,000 holds a 7,000 contribution to 3,000 at any age (the interest only bars
+# the earned income credit, which asks for the age itself). But the filer of
+# the 179,400 example above with a blank age may have a limit of 7,000 or
+# 8,000, and the spouse's line 5 is 9,000 less that: 2,000 or 1,000.
+def test_blank_age_is_asked_only_where_it_matters() -> None:
+    low = _person(3000, 0, age_at_year_end=None)
+    low["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("20000"))]
+    got = values(make(2024, primary=low, adjustments=_ira(7000)))
+    assert got["adjustments.ira"] == 3000
+
+    def joint(paid: int) -> dict[str, Decimal]:
+        filer = _person(9000, 24000, covered_by_retirement_plan=True, age_at_year_end=None)
+        filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("150000"))]
+        return values(
+            make(2024, "mfj", primary=filer, spouse={"age_at_year_end": 60},
+                 adjustments=_ira(paid, 8000))
+        )
+
+    # 7,000 is within the limit at any age: line 5 is 9,000 - 7,000.
+    assert joint(7000)["adjustments.ira_spouse"] == 2000
+    with pytest.raises(UnsupportedScenarioError, match="enter the age"):
+        joint(8000)
+
+
 # ── Returns the fix must leave alone ────────────────────────
 
 
