@@ -1995,7 +1995,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.credits.edu.aotc_refundable"
-    description: "Refundable 40% of the AOTC (paid out even with zero tax); none for an unclaimed dependent under 24 (Form 8863 line 7)"
+    description: "Refundable 40% of the AOTC (paid out even with zero tax); none for a filer under 24 who meets the conditions in the Form 8863 line 7 instructions"
     form_line: "1040 Line 29"
     type: "formula"
     expression: "aotc * rate * allowed"
@@ -2007,7 +2007,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.credits.edu.aotc_nonrefundable"
-    description: "Nonrefundable 60% of the AOTC (joins the credit total)"
+    description: "Nonrefundable part of the AOTC: line 7 minus line 8, so all of it when the under-24 conditions bar the refundable part (joins the credit total)"
     form_line: "Form 8863 Line 9"
     type: "formula"
     expression: "aotc - refundable"

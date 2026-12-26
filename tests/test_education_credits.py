@@ -225,6 +225,8 @@ def test_calculate_route_parses_education_fields() -> None:
             "filing_status": "single",
             "p_first": "College",
             "p_last": "Parent",
+            # Form 8863 line 7 needs the age of a filer who is not filing jointly.
+            "p_age": "45",
             "p_w2_0_employer": "Acme",
             "p_w2_0_wages": "50000",
             "edu_0_student": "Kid One",

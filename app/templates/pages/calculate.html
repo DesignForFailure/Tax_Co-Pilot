@@ -57,7 +57,6 @@
         <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
         <li>Dependent care credit when someone can claim you: the app gives none. A child under 13 normally counts only if you can claim the child. But if the child's parents are divorced, legally separated or lived apart for the last 6 months of the year, the child can still count for the parent the child lived with for more nights. A disabled qualifying person can still count too (Form 2441 instructions, Qualifying Person(s), item 3 and the special rule for children of divorced or separated parents or parents who live apart). In these cases figure Form 2441 by hand: the app's result can be too low.</li>
         <li>Self-employment tax: if W-2 Box 3 is left blank, Box 1 stands in for Social Security wages. Unreported tips (Form 4137), Form 8919 wages, railroad retirement pay, church employee income and the optional methods are not computed.</li>
-        <li>Refundable American opportunity credit: the under-24 test (Form 8863 line 7) is applied only when you mark that you can be claimed but nobody claims you, and then to every such filer under 24 not filing jointly, even one the test would not bar. Other filers under 24 are not tested.</li>
         <li>Schedule 8812 Part II-B (three or more children) is not computed.</li>
         <li>Kiddie tax (Form 8615).</li>
         <li>28% rate gain (collectibles and section 1202 gain).</li>
@@ -203,7 +202,7 @@
         </div>
         <div class="form-row">
             <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
-            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child; refundable American opportunity credit at ages 19 to 23)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
         <div class="form-row-3">
             <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
@@ -388,6 +387,12 @@
         <div class="form-row">
             <div><label>Lifetime Learning Expenses (per return)</label><input type="text" name="llc_expenses" placeholder="0"></div>
         </div>
+        <div class="section-header">
+            <h3>Under 24 and not filing jointly: refundable American opportunity credit (Form 8863 line 7)</h3>
+        </div>
+        <p class="text-dim text-sm u-mb-12">Answer these only if you claim the American opportunity credit, were under 24 at the end of the year and are not filing a joint return. The app also uses your Age at Year End and, at ages 19 to 23, your Student answer (Full-time: enrolled full-time during any part of 5 calendar months, or in a full-time on-farm training course). If you were under 18, or 18 to 23 with earned income under half of your support (and, from 19, a full-time student), and a parent was alive, and the return is not joint, none of the credit is refunded: all of it can only reduce your tax.</p>
+        <div><label>Was your earned income less than half of your support? Needed at ages 18 to 23</label><select name="aotc_support"><option value="">Not answered</option><option value="no">No, half or more</option><option value="yes">Yes, less than half</option></select><p class="field-hint">Earned income: wages, salaries, professional fees and other pay for work you actually did, including the part of a scholarship or fellowship that is pay for teaching, research or other services required to get it. Pay from a corporation counts only up to a reasonable allowance for your work, not any part that is really a distribution of its earnings or profits. In a business where both your work and capital produce the income, count a reasonable allowance for your work, at most 30% of your share of the net profit after the deduction for one-half of self-employment tax; if capital is not a factor, the 30% limit does not apply. Support: food, shelter, clothing, medical and dental care, education and the like, from you, your parents and anyone else, at what was paid for it (fair market value for lodging or property). A scholarship is not support if you were a full-time student.</p></div>
+        <div><label>Was at least one of your parents alive at the end of the year? Needed under age 24</label><select name="aotc_parent_alive"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
     </div>
 
     <div class="card section-anchor" id="payments">

@@ -228,6 +228,7 @@ def check_computed_scenario(
         )
     _check_ira_with_benefits(inputs, year, resolved)
     _check_savers_answers(inputs, year, resolved)
+    _check_aotc_under_24(inputs, year, resolved)
     _check_blank_ages(inputs, year, resolved)
     if year == 2021:
         advance = inputs.advance_child_tax_credit or Decimal("0")
@@ -306,26 +307,76 @@ def _savers_barred(tp: Taxpayer) -> bool:
     return under_18 or tp.student_status == StudentStatus.FULL_TIME
 
 
+def _and3(first: bool | None, second: bool | None) -> bool | None:
+    """Three-valued 'and': a known No settles it; otherwise a blank leaves it open."""
+    if first is False or second is False:
+        return False
+    if first is None or second is None:
+        return None
+    return True
+
+
+def _aotc_refundable_bar(inputs: TaxReturnInput) -> tuple[bool | None, list[str]]:
+    """Form 8863 line 7: is the refundable part barred, and what is still unanswered.
+
+    Barred only when conditions 1 (a, b or c), 2 and 3 of the instructions all
+    apply. None means only an unanswered question could decide it; the list then
+    names those questions.
+    """
+    parent = inputs.parent_alive_at_year_end
+    # Conditions 2 and 3 fail outright: no age or other answer is needed.
+    if inputs.filing_status == FilingStatus.MFJ or parent is False:
+        return False, []
+    primary = next((tp for tp in inputs.taxpayers if tp.role == TaxpayerRole.PRIMARY), None)
+    if primary is not None and primary.is_65_or_older:
+        return False, []
+    age = primary.age_at_year_end if primary is not None else None
+    if age is None:
+        return None, ["the age at year end"]
+    if age >= 24:
+        return False, []
+    # Condition 1: under 18 outright; from 18 the support test; from 19 also a
+    # full-time student.
+    student: bool | None = True
+    support: bool | None = True
+    if age >= 18:
+        support = inputs.earned_income_under_half_support
+    if age >= 19:
+        status = primary.student_status if primary is not None else None
+        student = None if status is None else status == StudentStatus.FULL_TIME
+    barred = _and3(_and3(student, support), parent)
+    if barred is not None:
+        return barred, []
+    missing = []
+    if student is None:
+        missing.append("whether you were a full-time student (the Student question)")
+    if support is None:
+        missing.append("whether your earned income was less than half of your support")
+    if parent is None:
+        missing.append("whether a parent of yours was alive at the end of the year")
+    return None, missing
+
+
+def _check_aotc_under_24(
+    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+) -> None:
+    """Refuse when an unanswered question decides the refundable education credit."""
+    if resolved.get(f"fed.{year}.credits.edu.aotc", Decimal("0")) <= 0:
+        return
+    barred, missing = _aotc_refundable_bar(inputs)
+    if barred is None:
+        raise UnsupportedScenarioError(
+            "The refundable American opportunity credit is not given to some filers under "
+            "24 who are not filing jointly (Form 8863 line 7). Still needed: "
+            + "; ".join(missing)
+        )
+
+
 def _check_blank_ages(
     inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
 ) -> None:
-    """Refuse where a blank age changes a credit or the IRA deduction."""
+    """Refuse where a blank age changes the IRA deduction."""
     zero = Decimal("0")
-    if (
-        inputs.can_be_claimed_as_dependent
-        and inputs.dependency_not_claimed
-        and inputs.filing_status != FilingStatus.MFJ
-        and resolved.get(f"fed.{year}.credits.edu.aotc", zero) > 0
-        and any(
-            tp.age_at_year_end is None and not tp.is_65_or_older
-            for tp in inputs.taxpayers
-            if tp.role == TaxpayerRole.PRIMARY
-        )
-    ):
-        raise UnsupportedScenarioError(
-            "The refundable education credit depends on age: enter the age at year end "
-            "(Form 8863 line 7)"
-        )
     paid_by_role = {
         TaxpayerRole.PRIMARY: ("ira_primary", inputs.adjustments.ira_contributions),
         TaxpayerRole.SPOUSE: ("ira_spouse", inputs.adjustments.spouse_ira_contributions),
@@ -468,13 +519,7 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     # IRC 7703(b)(1): unmarried for joint-return rules only with a child at home.
     unmarried_ok = not married_hoh or (apart and eic_children > 0)
     combat = [tp.nontaxable_combat_pay for tp in inputs.taxpayers]
-    unclaimed = inputs.can_be_claimed_as_dependent and inputs.dependency_not_claimed
     claimed = inputs.can_be_claimed_as_dependent and not inputs.dependency_not_claimed
-    # Form 8863 line 7: under 24 and not filing jointly, no refundable part.
-    young = not mfj and any(
-        tp.age_at_year_end is not None and tp.age_at_year_end < 24 and not tp.is_65_or_older
-        for tp in primary
-    )
 
     return {
         "input.flag.eic_married_ok": _flag(eic_married_ok),
@@ -492,7 +537,9 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
             (inputs.qualifying_child_of_another is True and not mfj)
             or (inputs.can_be_claimed_as_dependent and eic_children == 0)
         ),
-        "input.flag.aotc_refundable_ok": _flag(not (unclaimed and young)),
+        # Form 8863 line 7. Unanswered counts as not allowed; run() refuses that
+        # case in check_computed_scenario whenever there is a credit.
+        "input.flag.aotc_refundable_ok": _flag(_aotc_refundable_bar(inputs)[0] is False),
         "input.flag.lived_apart": _flag(mfs and inputs.lived_apart_all_year),
         "input.flag.us_home": _flag(inputs.us_main_home_over_half_year),
         "input.flag.all_ssn": _flag(all_ssn),

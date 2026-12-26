@@ -197,7 +197,8 @@ class Taxpayer(BaseModel):
     # None = not stated; age tests are then assumed met (except as implied by
     # is_65_or_older).
     age_at_year_end: int | None = Field(default=None, ge=0, le=130)
-    # None = not answered. Used by the saver's credit and the 2021 childless EIC.
+    # None = not answered. Used by the saver's credit, the 2021 childless EIC and
+    # Form 8863 line 7.
     student_status: StudentStatus | None = None
     # Active participant in an employer retirement plan (W-2 box 13). None =
     # follow is_active_duty_military.
@@ -269,6 +270,10 @@ class TaxReturnInput(BaseModel):
     # For a claimable filer with a child: are they a qualifying child of another
     # taxpayer (Pub. 596 Rule 10)? None = not answered.
     qualifying_child_of_another: bool | None = None
+    # Form 8863 line 7 (refundable American opportunity credit; a filer under 24
+    # who is not filing jointly). None = not answered.
+    earned_income_under_half_support: bool | None = None  # question 5
+    parent_alive_at_year_end: bool | None = None  # question 6
     # 2021 (American Rescue Plan). qualifying_children for 2021 includes
     # 17-year-olds. None = not stated, which the 2021 calculation refuses.
     # Children who count for the EIC but not the child tax credit (students

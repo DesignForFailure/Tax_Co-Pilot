@@ -424,7 +424,6 @@ def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
         "at least age 24",
         "child under 13",
         "4137",
-        "American opportunity",
         "Part II-B",
     ],
 )
@@ -478,15 +477,25 @@ def test_unclaimed_dependent_gets_lifetime_learning_and_savers_credit(year: int)
     assert claimed["credits.saver.final"] == 0
 
 
-# Form 8863 line 7: under 24 the American opportunity credit of a dependent is
-# not refundable, so the whole $2,500 stays nonrefundable.
+# Form 8863 line 7: under 24 with the line 7 conditions met (here age 18, earned
+# income under half of support, a parent alive, not a joint return) the American
+# opportunity credit is not refundable, so the whole $2,500 stays nonrefundable.
 @pytest.mark.parametrize("year", YEARS)
-@pytest.mark.parametrize(("age", "refundable"), [(20, 0), (30, 1000)])
+@pytest.mark.parametrize(("age", "refundable"), [(18, 0), (30, 1000)])
 def test_unclaimed_dependent_american_opportunity_credit(
     year: int, age: int, refundable: int
 ) -> None:
     students = [EducationExpenseData(qualified_expenses=Decimal(4000))]
-    got = values(_student(year, unclaimed=True, age=age, education_students=students))
+    got = values(
+        _student(
+            year,
+            unclaimed=True,
+            age=age,
+            education_students=students,
+            earned_income_under_half_support=True,
+            parent_alive_at_year_end=True,
+        )
+    )
     assert got["credits.edu.aotc_refundable"] == refundable
     assert got["credits.edu.aotc_nonrefundable"] == 2500 - refundable
 

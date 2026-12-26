@@ -297,12 +297,16 @@ def test_no_child_or_other_dependent_credit_without_a_tin(year: int, status: str
     assert got["credits.actc.final"] == 0
 
 
-# 8. The under-24 test now exists for unclaimed dependents; the text says so.
+# 8. The under-24 test is applied from the filer's answers, so neither text
+# lists it as a limit and the page asks the two questions.
 def test_gap_e_text_is_current() -> None:
     for path in (PAGES / "calculate.html", Path("ROADMAP.md")):
         text = path.read_text()
         assert "no under-24 test" not in text
-        assert "is not asked" not in text.split("American opportunity")[1].split("\n")[0]
+        assert "under 24 are not tested" not in text
+    page = (PAGES / "calculate.html").read_text()
+    assert 'name="aotc_support"' in page
+    assert 'name="aotc_parent_alive"' in page
 
 
 # Notes: the 2021 rebate worksheet skips the dependent question on a joint return.
