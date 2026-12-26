@@ -873,10 +873,10 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_primary"
-    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20"
+    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20. Never below zero: a negative contribution counts as none"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint))"
+    expression: "max(min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint)), zero)"
     inputs:
       paid: { ref: "input.adjustments.ira_contributions" }
       units: { ref: "fed.2024.adjustments.ira_primary_units" }
@@ -886,6 +886,7 @@ rules:
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -925,10 +926,10 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_spouse"
-    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20"
+    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20. Never below zero: a negative contribution counts as none"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint))"
+    expression: "max(min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint)), zero)"
     inputs:
       paid: { ref: "input.ira.spouse_contributions" }
       units: { ref: "fed.2024.adjustments.ira_spouse_units" }
@@ -938,6 +939,7 @@ rules:
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -1749,20 +1751,37 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
-  - id: "fed.2024.credits.actc.blank_box_effect"
-    description: "How much the additional child tax credit could rise if the W-2 boxes left blank were filled in: at most 6.2% of the wages on a W-2 whose box 4 is blank and 1.45% of the wages on a W-2 whose box 6 is empty (IRC 3101(a), (b)(1)). Above zero the return is refused until the boxes are entered"
+  - id: "fed.2024.credits.actc.payroll_taxes_if_filled"
+    description: "Line 21 if every W-2 box left blank held the most it can: the entered taxes plus at most 6.2% of the wages on a W-2 whose box 4 is blank and 1.45% of the wages on a W-2 whose box 6 is empty (IRC 3101(a), (b)(1)), added before rounding and rounded once, as line 21 is. Read only by the blank-box check"
     form_line: "Form 8812 Line 21 (blank-box check)"
     type: "formula"
-    expression: "max(min(min(unused, cap), max(phase_in, max(payroll + wages4 * ss_rate + wages6 * medicare_rate + se_ded - eic - excess_ss, 0) * gate)) - final, 0)"
+    expression: "ss_primary + ss_spouse + medicare + wage_excess * rate - amt_withheld + se_excess * rate * half + wages4 * ss_rate + wages6 * medicare_rate"
     inputs:
-      unused: { ref: "fed.2024.credits.actc.unused" }
-      cap: { ref: "fed.2024.credits.actc.cap" }
-      phase_in: { ref: "fed.2024.credits.actc.phase_in" }
-      payroll: { ref: "fed.2024.credits.actc.payroll_taxes" }
+      ss_primary: { ref: "input.w2.ss_withheld_primary" }
+      ss_spouse: { ref: "input.w2.ss_withheld_spouse" }
+      medicare: { ref: "input.w2.medicare_withheld" }
+      wage_excess: { ref: "fed.2024.addl_medicare.wage_excess" }
+      se_excess: { ref: "fed.2024.addl_medicare.se_excess" }
+      amt_withheld: { ref: "fed.2024.addl_medicare.withholding" }
+      rate: { literal: "0.009" }
+      half: { literal: "0.5" }
       wages4: { ref: "input.w2.wages_missing_box_4" }
       ss_rate: { literal: "0.062" }
       wages6: { ref: "input.w2.wages_missing_box_6" }
       medicare_rate: { literal: "0.0145" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2024.credits.actc.blank_box_effect"
+    description: "How much the additional child tax credit could rise if the W-2 boxes left blank were filled in: the credit figured with line 21 at the most the blank boxes allow, less the credit as entered. Above zero the return is refused until the boxes are entered"
+    form_line: "Form 8812 Line 21 (blank-box check)"
+    type: "formula"
+    expression: "max(min(min(unused, cap), max(phase_in, max(filled + se_ded - eic - excess_ss, 0) * gate)) - final, 0)"
+    inputs:
+      unused: { ref: "fed.2024.credits.actc.unused" }
+      cap: { ref: "fed.2024.credits.actc.cap" }
+      phase_in: { ref: "fed.2024.credits.actc.phase_in" }
+      filled: { ref: "fed.2024.credits.actc.payroll_taxes_if_filled" }
       se_ded: { ref: "fed.2024.se.deduction" }
       eic: { ref: "fed.2024.credits.eic.final" }
       excess_ss: { ref: "fed.2024.credits.excess_ss.total" }

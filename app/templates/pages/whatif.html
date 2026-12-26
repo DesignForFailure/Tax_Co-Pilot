@@ -9,7 +9,8 @@
         <h1 class="page-title">Compare MFJ and MFS from a single guided page.</h1>
         <p class="page-subtitle">
             This workflow mirrors the main calculation page, but it keeps the comparison results close to the form so
-            you can revise assumptions and rerun the scenario without losing context.
+            you can revise assumptions and rerun the scenario without losing context. Both sides of a comparison are
+            federal returns: state income tax is not compared.
         </p>
     </div>
     <div class="action-row">
@@ -363,7 +364,7 @@
             <div class="value">${{ "{:,.0f}".format(comparison.scenario_a.total_tax) }}</div>
         </div>
         <div class="summary-item">
-            <div class="label">{{ comparison.scenario_a.scenario_name|upper }} — Refund / Owed</div>
+            <div class="label">{{ comparison.scenario_a.scenario_name|upper }} — Federal Refund / Owed</div>
             <div class="value {% if comparison.scenario_a.refund_or_owed >= 0 %}positive{% else %}negative{% endif %}">
                 {% if comparison.scenario_a.refund_or_owed >= 0 %}
                     +${{ "{:,.0f}".format(comparison.scenario_a.refund_or_owed) }}
@@ -377,7 +378,7 @@
             <div class="value">${{ "{:,.0f}".format(comparison.scenario_b.total_tax) }}</div>
         </div>
         <div class="summary-item">
-            <div class="label">{{ comparison.scenario_b.scenario_name|upper }} — Refund / Owed</div>
+            <div class="label">{{ comparison.scenario_b.scenario_name|upper }} — Federal Refund / Owed</div>
             <div class="value {% if comparison.scenario_b.refund_or_owed >= 0 %}positive{% else %}negative{% endif %}">
                 {% if comparison.scenario_b.refund_or_owed >= 0 %}
                     +${{ "{:,.0f}".format(comparison.scenario_b.refund_or_owed) }}
@@ -411,10 +412,11 @@
     <div class="notice notice-info u-mt-20">
         <h2>Recommendation: <span class="text-accent">{{ comparison.recommendation.upper() }}</span></h2>
         <p>
-            Choosing <strong>{{ comparison.recommendation.upper() }}</strong> improves the outcome by
+            Choosing <strong>{{ comparison.recommendation.upper() }}</strong> improves the federal outcome by
             <strong class="positive">${{ "{:,.0f}".format(comparison.savings) }}</strong>
             compared to the other option.
         </p>
+        <p>Federal returns only: state income tax is not figured for either choice, and W-2 boxes 15 to 17 are not used here. A state return can change which choice is better.</p>
     </div>
 </section>
 {% endif %}

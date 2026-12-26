@@ -519,25 +519,34 @@ def _check_blank_ages(
     such person taken as 50 or over, alone and together; any other deduction
     means the age is needed. Comparing the finished amounts covers the $200
     floor, the compensation limit and the other spouse's line 5 without
-    repeating the pack's arithmetic here.
+    repeating the pack's arithmetic here. A joint return entered with one
+    person leaves the other's age blank too, as it does for the earned income
+    credit without a child (``_childless_age_unknown``).
     """
     paid = inputs.adjustments.ira_contributions + inputs.adjustments.spouse_ira_contributions
+    joint = inputs.filing_status == FilingStatus.MFJ
+    entered = {tp.role for tp in inputs.taxpayers}
+    absent = [role for role in TaxpayerRole if joint and role not in entered]
     blank = sorted(
         {
             f"input.ira.{tp.role}_age_50"
             for tp in inputs.taxpayers
             if tp.age_at_year_end is None and not tp.is_65_or_older
         }
+        | {f"input.ira.{role}_age_50" for role in absent}
     )
     prefix = f"fed.{year}.adjustments.ira"
     # No contribution, no deduction for an age to change.
     if not blank or paid <= 0 or prefix not in resolved:
         return
     watched = [prefix]
-    if inputs.filing_status == FilingStatus.MFJ:
+    if joint:
         # Each spouse has a worksheet: one can gain what the other loses.
         watched += [f"{prefix}_primary", f"{prefix}_spouse"]
     ask = "The IRA limit is higher from age 50: enter the age at year end"
+    if absent:
+        who = "spouse" if absent == [TaxpayerRole.SPOUSE] else "second person"
+        ask += f". This joint return has no {who} entered: add that person with their age"
     if with_inputs is None:
         # Nothing to compare with, so the blank cannot be shown to be harmless.
         raise UnsupportedScenarioError(ask)

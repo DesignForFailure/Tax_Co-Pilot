@@ -565,6 +565,94 @@ def test_blank_age_is_asked_when_the_other_age_cannot_be_checked() -> None:
     check_computed_scenario(inputs, 2024, resolved)
 
 
+# A joint return entered with one person leaves the other's age unknown, as it
+# does for the earned income credit without a child. 2024, filer 40, wages
+# 100,000, nobody covered, no record for the spouse, who pays 8,000: 7,000 is
+# deductible under 50 and 8,000 from 50, so the age is asked for.
+def _joint_without_a_spouse_record(own: int, spouse: int) -> dict[str, Decimal]:
+    both = make(
+        2024,
+        "mfj",
+        primary=_person(100000, 0, covered_by_retirement_plan=False),
+        adjustments=_ira(own, spouse),
+    )
+    return values(both.model_copy(update={"taxpayers": both.taxpayers[:1]}))
+
+
+def test_a_missing_spouse_record_is_a_blank_age() -> None:
+    with pytest.raises(UnsupportedScenarioError, match="enter the age") as refusal:
+        _joint_without_a_spouse_record(0, 8000)
+    assert "no spouse entered" in str(refusal.value)
+    # Entered with an age, either answer computes.
+    for age, deduction in ((49, 7000), (50, 8000)):
+        got = values(
+            make(
+                2024,
+                "mfj",
+                primary=_person(100000, 0, covered_by_retirement_plan=False),
+                spouse={"age_at_year_end": age},
+                adjustments=_ira(0, 8000),
+            )
+        )
+        assert got["adjustments.ira_spouse"] == deduction
+
+
+# Asked only where that age can change a deduction: 7,000 is within the limit
+# at any age, and the filer's own contribution does not depend on it (the
+# filer is not the lower-paid spouse, so line 5 is the filer's own pay).
+def test_a_missing_spouse_record_is_not_asked_about_where_it_cannot_matter() -> None:
+    assert _joint_without_a_spouse_record(0, 7000)["adjustments.ira"] == 7000
+    assert _joint_without_a_spouse_record(7000, 0)["adjustments.ira"] == 7000
+    assert _joint_without_a_spouse_record(0, 0)["adjustments.ira"] == 0
+
+
+# ── Negative contributions ──────────────────────────────────
+#
+# Only the engine accepts a negative contribution; the pages reject it. It
+# counts as none for the person who entered it and takes nothing from the
+# other spouse. 2024 joint, both 40, wages 100,000, nobody covered.
+@pytest.mark.parametrize(("own", "spouse"), [(-2000, 7000), (7000, -2000)])
+@pytest.mark.parametrize("year", YEARS)
+def test_a_negative_contribution_does_not_cut_the_other_spouses_deduction(
+    year: int, own: int, spouse: int
+) -> None:
+    got = values(
+        make(
+            year,
+            "mfj",
+            primary=_person(100000, 0, covered_by_retirement_plan=False),
+            spouse={"covered_by_retirement_plan": False},
+            adjustments=_ira(own, spouse),
+        )
+    )
+    limit = min(7000, LIMIT[year])
+    assert got["adjustments.ira_primary"] == (limit if own > 0 else 0)
+    assert got["adjustments.ira_spouse"] == (limit if spouse > 0 else 0)
+    assert got["adjustments.ira"] == limit
+    assert got["agi.total"] == 100000 - limit
+
+
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "mfs"])
+def test_a_negative_contribution_is_no_contribution(year: int, status: str) -> None:
+    got = values(make(year, status, 100000, adjustments=_ira(-2000)))
+    assert got["adjustments.ira_primary"] == 0
+    assert got["adjustments.ira"] == 0
+    assert got["agi.total"] == 100000
+    # A negative amount in the spouse field of a return that is not joint is
+    # not refused (only a positive one is) and no longer cuts the filer's own.
+    got = values(
+        make(
+            year,
+            status,
+            primary=_person(100000, 0, covered_by_retirement_plan=False),
+            adjustments=_ira(5000, -500),
+        )
+    )
+    assert got["adjustments.ira_spouse"] == 0
+    assert got["adjustments.ira"] == 5000
+
+
 # ── Self-employment losses ──────────────────────────────────
 #
 # Pub. 590-A, What Is Compensation: "If you have a net loss from

@@ -915,10 +915,10 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2021.adjustments.ira_primary"
-    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20"
+    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20. Never below zero: a negative contribution counts as none"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint))"
+    expression: "max(min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint)), zero)"
     inputs:
       paid: { ref: "input.adjustments.ira_contributions" }
       units: { ref: "fed.2021.adjustments.ira_primary_units" }
@@ -928,6 +928,7 @@ rules:
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -967,10 +968,10 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2021.adjustments.ira_spouse"
-    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20"
+    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20. Never below zero: a negative contribution counts as none"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint))"
+    expression: "max(min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint)), zero)"
     inputs:
       paid: { ref: "input.ira.spouse_contributions" }
       units: { ref: "fed.2021.adjustments.ira_spouse_units" }
@@ -980,6 +981,7 @@ rules:
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

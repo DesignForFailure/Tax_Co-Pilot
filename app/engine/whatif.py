@@ -40,25 +40,59 @@ class WhatIfEngine:
     def __init__(self, federal_pack: RulePack):
         self.fed = federal_pack
 
-    def _has_unallocated_household_fields(self, base: TaxReturnInput) -> bool:
-        """Return True when MFS would need unsupported household-field allocation."""
-        shared_adjustments = any(
-            value != Decimal("0") for value in base.adjustments.model_dump().values()
-        )
-        shared_itemized = any(
-            value != Decimal("0") for value in base.itemized_deductions.model_dump().values()
-        )
-        return bool(
-            base.other_income != Decimal("0")
-            or base.estimated_tax_payments != Decimal("0")
-            or base.qualifying_children != 0
-            or base.eic_only_children != 0
-            or base.car_loan_interest != Decimal("0")
-            or (base.advance_child_tax_credit or Decimal("0")) != 0
-            or (base.economic_impact_payment_3 or Decimal("0")) != 0
-            or shared_adjustments
-            or shared_itemized
-        )
+    def _unallocated_household_fields(self, base: TaxReturnInput) -> list[str]:
+        """Name the entries that separate returns would need shared out between spouses.
+
+        Each separate return is built from the household input with one
+        spouse's record, so everything outside the records stands on both
+        returns. That is right only for a fact about the couple or the year
+        (the community income box, living apart), or for an entry a separate
+        return does not use: education and dependent care expenses and the
+        Form 8863 line 7 answers (no such credit on a separate return, IRC
+        25A(g)(6) and 21(e)(2)), the earned income credit answers (the packs
+        give a separate return no earned income credit) and the spouse's
+        workplace plan (read only for an IRA contribution, which is refused).
+        Every other amount, count or box belongs to one spouse, and the page
+        does not ask which; it is named here, in the words of the pages.
+        """
+        zero = Decimal("0")
+        adjustments = base.adjustments
+        entered = {
+            "Other Income": base.other_income != zero,
+            # Pub. 550, Capital Losses: only the spouse who had the loss deducts it.
+            "Short-Term Loss Carryover": base.short_term_loss_carryover != zero,
+            "Long-Term Loss Carryover": base.long_term_loss_carryover != zero,
+            "Student Loan Interest": adjustments.student_loan_interest != zero,
+            "Educator Expenses": adjustments.educator_expenses != zero,
+            "HSA Contributions": adjustments.hsa_contributions != zero,
+            "IRA Contributions": adjustments.ira_contributions != zero,
+            "Spouse IRA Contributions": adjustments.spouse_ira_contributions != zero,
+            "SE Tax Deduction": adjustments.self_employment_tax_deduction != zero,
+            "Itemized Deductions": any(
+                value != zero for value in base.itemized_deductions.model_dump().values()
+            ),
+            "Qualified Car Loan Interest": base.car_loan_interest != zero,
+            "Qualifying Children": base.qualifying_children != 0,
+            # Pub. 501: a dependent is claimed on one return only.
+            "Other Dependents": base.other_dependents != 0,
+            "EIC children not counted in Qualifying Children": base.eic_only_children != 0,
+            "Advance Child Tax Credit Received": (base.advance_child_tax_credit or zero) != 0,
+            "Third Economic Impact Payment": (base.economic_impact_payment_3 or zero) != 0,
+            "Estimated Payments": base.estimated_tax_payments != zero,
+            # One box for the household, but each spouse's own answer on a
+            # separate return, where it limits that spouse's standard deduction.
+            "'Someone can claim me as a dependent'": (
+                base.can_be_claimed_as_dependent or base.dependency_not_claimed
+            ),
+            # Both separate returns here take the standard deduction, so the box
+            # would leave each spouse without any deduction.
+            "'Married filing separately: my spouse itemizes'": base.spouse_itemizes,
+            "a nonresident alien spouse (that spouse's separate return is a Form 1040-NR, "
+            "which is not computed)": (
+                base.nonresident_alien_spouse or base.nonresident_spouse_election
+            ),
+        }
+        return [label for label, present in entered.items() if present]
 
     def _run_mfs_household(self, base: TaxReturnInput) -> tuple[Decimal, Decimal]:
         """Run MFS as one return per taxpayer and aggregate totals."""
@@ -66,10 +100,15 @@ class WhatIfEngine:
             # With zero taxpayers the MFS side would total $0 while the MFJ
             # run still taxes household-level income, fabricating "savings".
             raise ValueError("What-if comparison requires at least one taxpayer")
-        if len(base.taxpayers) > 1 and self._has_unallocated_household_fields(base):
+        # One person has one separate return: nothing is shared out.
+        unallocated = self._unallocated_household_fields(base) if len(base.taxpayers) > 1 else []
+        if unallocated:
             raise ValueError(
                 "MFS what-if cannot safely allocate household-level income, deductions, "
-                "payments, or dependent counts across spouses."
+                "payments, or dependent counts across spouses. Entered for the household: "
+                f"{'; '.join(unallocated)}. On separate returns each of these belongs to one "
+                "spouse, and this page does not ask which. Clear those entries to compare "
+                "the rest, or figure each spouse's separate return on the Calculate page."
             )
 
         total_tax = Decimal("0")

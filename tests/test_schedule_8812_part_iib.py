@@ -439,6 +439,84 @@ def test_blank_box_4_beside_a_typed_zero_in_box_3_can_only_be_zero(year: int) ->
         values(_family(year, "mfs", _w2("3000", None, "43.50", None, "3000")))
 
 
+# The most a blank box can hold is added to the entered taxes before rounding,
+# and the sum is rounded once, as line 21 is. Adding it to the rounded line 21
+# missed a dollar in one direction and refused a return in the other.
+
+
+def _box(
+    box1: str, box3: str, box4: str | None, box5: str, box6: str, box7: str | None = None
+) -> W2Data:
+    return W2Data(
+        wages=Decimal(box1),
+        social_security_wages=Decimal(box3),
+        social_security_tax=None if box4 is None else Decimal(box4),
+        medicare_wages=Decimal(box5),
+        medicare_tax=Decimal(box6),
+        tips=None if box7 is None else Decimal(box7),
+    )
+
+
+# Head of household, three children, interest 20,000 (no earned income credit;
+# earned income under 2,500, so line 20 is zero). W-2 A: box 3 210.32, box 4
+# 13.04, box 6 3.44. W-2 B: box 3 1.00, box 4 blank, box 6 0.01. Entered taxes
+# 16.49, line 21 = 16. Box 4 of W-2 B can be 6.2% x 1.00 = 0.06: 16.55, line 21
+# = 17 and a credit of 17. The check added 0.062 to the rounded 16 and saw 16.
+@pytest.mark.parametrize("year", YEARS)
+def test_a_blank_box_that_tips_the_rounding_is_refused(year: int) -> None:
+    def family(box4: str | None) -> dict[str, Decimal]:
+        first = _box("237.24", "210.32", "13.04", "237.24", "3.44")
+        second = _box("1.00", "1.00", box4, "1.00", "0.01")
+        interest = [Form1099INTData(interest_income=Decimal(20000))]
+        return values(_family(year, "hoh", first, second, form_1099_ints=interest))
+
+    with pytest.raises(UnsupportedScenarioError, match="boxes 4 and 6"):
+        family(None)
+    assert family("0.06")["credits.actc.final"] == 17
+    assert family("0")["credits.actc.final"] == 16
+
+
+# Head of household, three children, 1099-NEC -6,386, interest 21,279. W-2 A:
+# box 3 a typed 0, box 4 8.41, box 6 1.97. W-2 B: box 3 a typed 0, box 7 14.01,
+# box 4 blank, box 6 3.21. Entered taxes 13.59, line 21 = 14. Box 4 of W-2 B is
+# at most 6.2% x 14.01 = 0.87: 14.46, still 14. The check added 0.87 to the
+# rounded 14, saw 15 and refused a return that no entry could change.
+@pytest.mark.parametrize("year", YEARS)
+def test_a_blank_box_that_cannot_tip_the_rounding_is_computed(year: int) -> None:
+    def family(box4: str | None) -> dict[str, Decimal]:
+        first = _box("131", "0", "8.41", "135.70", "1.97")
+        second = _box("221.09", "0", box4, "221.09", "3.21", "14.01")
+        return values(
+            _family(
+                year,
+                "hoh",
+                first,
+                second,
+                form_1099_ints=[Form1099INTData(interest_income=Decimal(21279))],
+                form_1099_necs=[Form1099NECData(nonemployee_compensation=Decimal(-6386))],
+            )
+        )
+
+    got = family(None)
+    assert got["credits.actc.payroll_taxes"] == 14
+    assert got["credits.actc.payroll_taxes_if_filled"] == 14
+    assert got["credits.actc.blank_box_effect"] == 0
+    assert got["credits.actc.final"] == 14
+    assert family("0.87")["credits.actc.final"] == 14
+
+
+# Line 21 with every blank box at its most: wages 6,000, box 6 87.00, box 4
+# blank: 87 + 6.2% x 6,000 = 459. Nothing blank: the same as line 21.
+@pytest.mark.parametrize("year", YEARS)
+def test_line_21_with_the_blank_boxes_filled(year: int) -> None:
+    got = values(_family(year, "mfs", _w2("6000", None, "87.00")))
+    assert got["credits.actc.payroll_taxes"] == 87
+    assert got["credits.actc.payroll_taxes_if_filled"] == 459
+    got = values(_family(year, "mfs", _w2("12500", "775", "181.25")))
+    assert got["credits.actc.payroll_taxes"] == 956
+    assert got["credits.actc.payroll_taxes_if_filled"] == 956
+
+
 # ─── Line labels in the audit trace ──────────────────────────
 
 

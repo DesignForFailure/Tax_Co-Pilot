@@ -31,6 +31,7 @@ NEW_RULES = {
     "credits.actc.three_children",
     "credits.actc.payroll_taxes",
     "credits.actc.part_iib",
+    "credits.actc.payroll_taxes_if_filled",
     "credits.actc.blank_box_effect",
 }
 OLD_RULES: dict[str, dict[str, object]] = {

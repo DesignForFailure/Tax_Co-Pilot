@@ -380,6 +380,7 @@ def test_trace_contains_all_rules() -> None:
         "fed.2024.credits.excess_ss.spouse",
         "fed.2024.credits.excess_ss.total",
         "fed.2024.credits.actc.part_iib",
+        "fed.2024.credits.actc.payroll_taxes_if_filled",
         "fed.2024.credits.actc.blank_box_effect",
         "fed.2024.addl_medicare.threshold",
         "fed.2024.addl_medicare.wage_excess",
