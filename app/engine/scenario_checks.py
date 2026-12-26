@@ -551,7 +551,8 @@ def _check_blank_ages(
     floor, the compensation limit and the other spouse's line 5 without
     repeating the pack's arithmetic here. A joint return entered with one
     person leaves the other's age blank too, as it does for the earned income
-    credit without a child (``_childless_age_unknown``).
+    credit without a child (``_childless_age_unknown``); the refusal names
+    that person only where their age changes a deduction.
     """
     adjustments = inputs.adjustments
     # Each person's amount is floored at zero in the packs, so a negative
@@ -577,18 +578,33 @@ def _check_blank_ages(
         # Each spouse has a worksheet: one can gain what the other loses.
         watched += [f"{prefix}_primary", f"{prefix}_spouse"]
     ask = "The IRA limit is higher from age 50: enter the age at year end"
+    add = ""
     if absent:
         who = "spouse" if absent == [TaxpayerRole.SPOUSE] else "second person"
-        ask += f". This joint return has no {who} entered: add that person with their age"
+        add = f". This joint return has no {who} entered: add that person with their age"
     if with_inputs is None:
         # Nothing to compare with, so the blank cannot be shown to be harmless.
-        raise UnsupportedScenarioError(ask)
+        raise UnsupportedScenarioError(ask + add)
     one = Decimal("1")
+    amounts: dict[tuple[str, ...], list[Decimal | None]] = {
+        (): [resolved.get(key) for key in watched]
+    }
     for count in range(1, len(blank) + 1):
         for older in combinations(blank, count):
             other = with_inputs(dict.fromkeys(older, one))
-            if any(other.get(key) != resolved.get(key) for key in watched):
-                raise UnsupportedScenarioError(ask)
+            amounts[older] = [other.get(key) for key in watched]
+    if all(found == amounts[()] for found in amounts.values()):
+        return
+    # The person who is not entered is named only where their age decides
+    # something, whatever the people entered answer: the what-if page cannot
+    # take that person, and an age of the person entered may be all it needs.
+    not_entered = {f"input.ira.{role}_age_50" for role in absent}
+    decides = any(
+        found != amounts[tuple(flag for flag in older if flag not in not_entered)]
+        for older, found in amounts.items()
+        if not_entered.intersection(older)
+    )
+    raise UnsupportedScenarioError(ask + add if decides else ask)
 
 
 def _filers(inputs: TaxReturnInput) -> int:
@@ -833,8 +849,17 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         zero if _savers_barred(tp) else tp.retirement_savings_contributions
         for tp in inputs.taxpayers
     ]
+    # A spouse who is not entered on a joint return is taken as holding a Social
+    # Security number. all_ssn says so by looking only at the people entered;
+    # any_ssn has to say it too, or the 2025 child tax credit, which needs the
+    # number of one spouse only, is denied to a joint return whose one person
+    # entered holds an ITIN.
     all_ssn = all(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
-    any_ssn = not inputs.taxpayers or any(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
+    any_ssn = (
+        not inputs.taxpayers
+        or _spouse_not_entered(inputs)
+        or any(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
+    )
     # Schedule 8812, and Form 8863 for the American opportunity credit only: the
     # filer, and a spouse on a joint return, need a taxpayer identification
     # number. The lifetime learning credit asks only the student's, so it is

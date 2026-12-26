@@ -22,6 +22,7 @@ from app.models.domain import (
     W2Data,
 )
 from tests.test_historical_federal import YEARS, make, values
+from tests.test_posted_form_echo import _post
 
 LIMIT = {2021: 6000, 2022: 6000, 2023: 6500, 2024: 7000, 2025: 7000}
 
@@ -605,6 +606,87 @@ def test_a_missing_spouse_record_is_not_asked_about_where_it_cannot_matter() -> 
     assert _joint_without_a_spouse_record(0, 7000)["adjustments.ira"] == 7000
     assert _joint_without_a_spouse_record(7000, 0)["adjustments.ira"] == 7000
     assert _joint_without_a_spouse_record(0, 0)["adjustments.ira"] == 0
+
+
+# The person who is not entered is named only where their age decides
+# something. 2024, wages 100,000, nobody covered, the age of the person
+# entered blank: an own contribution of 8,000 is 7,000 under 50 and 8,000 from
+# 50, so that age is asked for. The other spouse's age matters only beside a
+# contribution of their own over 7,000; the one-earner comparison of the
+# what-if page has no field for such a contribution and no place to add that
+# spouse.
+def _blank_age_alone(own: int, spouse: int, record: str = "primary") -> TaxReturnInput:
+    earner = _person(100000, 0, covered_by_retirement_plan=False, age_at_year_end=None)
+    first, second = (earner, {}) if record == "primary" else ({}, earner)
+    both = make(2024, "mfj", primary=first, spouse=second, adjustments=_ira(own, spouse))
+    return both.model_copy(
+        update={"taxpayers": [tp for tp in both.taxpayers if tp.role == record]}
+    )
+
+
+@pytest.mark.parametrize(
+    ("own", "spouse", "record"),
+    [(8000, 0, "primary"), (8000, 7000, "primary"), (0, 8000, "spouse"), (7000, 8000, "spouse")],
+)
+def test_a_blank_own_age_is_asked_without_naming_the_missing_spouse(
+    own: int, spouse: int, record: str
+) -> None:
+    with pytest.raises(UnsupportedScenarioError) as refusal:
+        values(_blank_age_alone(own, spouse, record))
+    assert str(refusal.value) == "The IRA limit is higher from age 50: enter the age at year end"
+
+
+@pytest.mark.parametrize(
+    ("own", "spouse", "record", "who"),
+    [
+        (8000, 8000, "primary", "spouse"),
+        (7000, 8000, "primary", "spouse"),
+        (8000, 8000, "spouse", "second person"),
+        (8000, 7000, "spouse", "second person"),
+    ],
+)
+def test_the_missing_spouse_is_named_where_their_age_decides(
+    own: int, spouse: int, record: str, who: str
+) -> None:
+    with pytest.raises(UnsupportedScenarioError) as refusal:
+        values(_blank_age_alone(own, spouse, record))
+    assert str(refusal.value) == (
+        "The IRA limit is higher from age 50: enter the age at year end. This joint return "
+        f"has no {who} entered: add that person with their age"
+    )
+
+
+# Without a way to figure the return again nobody's age can be shown to be
+# harmless, so the person who is not entered is still named.
+def test_the_missing_spouse_is_named_when_nothing_can_be_compared() -> None:
+    resolved = {"fed.2024.adjustments.ira": Decimal("7000")}
+    with pytest.raises(UnsupportedScenarioError, match="no spouse entered"):
+        check_computed_scenario(_blank_age_alone(8000, 0), 2024, resolved)
+
+
+# The what-if page with the Spouse section blank: the age of the spouse
+# entered is enough, and the page could not take the other spouse anyway.
+def test_the_what_if_page_asks_only_for_the_age_it_can_take() -> None:
+    fields = {
+        "scenario": "filing_status",
+        "tax_year": "2024",
+        "filing_status": "single",
+        "community_allocated": "1",
+        "p_first": "Ann",
+        "p_last": "Tester",
+        "p_student": "no",
+        "p_w2_0_wages": "100000",
+        "p_w2_0_federal_withheld": "12000",
+        "adj_ira": "8000",
+    }
+    refused = _post("/whatif", fields)
+    assert refused.status_code == 400
+    notice = refused.text.split('class="notice notice-error"')[1].split("</div>")[0]
+    assert "The IRA limit is higher from age 50: enter the age at year end" in notice
+    assert "no spouse entered" not in notice
+    assert "add that person" not in notice
+    for age in ("49", "50"):
+        assert _post("/whatif", {**fields, "p_age": age}).status_code == 200
 
 
 # ── Negative contributions ──────────────────────────────────
