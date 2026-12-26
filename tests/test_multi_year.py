@@ -36,13 +36,13 @@ CSRF = "test-csrf-token"
 def test_2023_pack_loads_correct_year() -> None:
     assert FED_2023.tax_year == 2023
     assert FED_2023.jurisdiction == "federal"
-    assert len(FED_2023.rules) == 188
+    assert len(FED_2023.rules) == 191
 
 
 def test_2024_pack_loads_correct_year() -> None:
     assert FED_2024.tax_year == 2024
     assert FED_2024.jurisdiction == "federal"
-    assert len(FED_2024.rules) == 188
+    assert len(FED_2024.rules) == 191
 
 
 # ─── 2023 Federal golden tests ───────────────────────────────
@@ -301,6 +301,8 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.care.spouse_required",
         "fed.2023.credits.care.persons_capped",
         "fed.2023.credits.care.dollar_cap",
+        "fed.2023.credits.care.earned_primary",
+        "fed.2023.credits.care.earned_spouse",
         "fed.2023.credits.care.earned_cap",
         "fed.2023.credits.care.eligible_expenses",
         "fed.2023.credits.care.agi_steps",
@@ -320,6 +322,7 @@ def test_2023_trace_completeness() -> None:
         "fed.2023.credits.eic.tentative_elected",
         "fed.2023.deductions.additional_rate",
         "fed.2023.deductions.additional_standard",
+        "fed.2023.deductions.dependent_earned_income",
         "fed.2023.deductions.standard_total",
         "fed.2023.credits.odc.base",
         "fed.2023.credits.ctc.combined",

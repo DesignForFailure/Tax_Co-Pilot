@@ -507,7 +507,7 @@ def test_no_lifetime_learning_notice_without_lifetime_learning_expenses() -> Non
 
 
 # Form 2441 instructions, earned income: Schedule SE line 3 less the deductible
-# part of self-employment tax. Listed as a limit, so the result must say so.
+# part of self-employment tax. The packs compute it, so no notice is due.
 def _care(nec: int, expenses: int) -> Any:
     primary = _pay(40000, form_1099_necs=[])
     if nec:
@@ -521,12 +521,11 @@ def _care(nec: int, expenses: int) -> Any:
     )
 
 
-@pytest.mark.parametrize(
-    ("nec", "expenses", "shown"), [(2500, 3000, True), (0, 3000, False), (2500, 0, False)]
-)
-def test_dependent_care_self_employment_notice(nec: int, expenses: int, shown: bool) -> None:
+@pytest.mark.parametrize(("nec", "expenses"), [(2500, 3000), (0, 3000), (2500, 0)])
+def test_no_dependent_care_self_employment_notice(nec: int, expenses: int) -> None:
+    # Form 2441 lines 4 and 5 subtract each person's Schedule SE line 13.
     notices = result_notices(_care(nec, expenses))
-    assert any(n.startswith("Dependent care credit") for n in notices) is shown
+    assert not any(n.startswith("Dependent care credit") for n in notices)
 
 
 _WEB = {
@@ -559,12 +558,12 @@ def test_lifetime_learning_notice_is_shown_with_the_result(path: str) -> None:
 
 
 @pytest.mark.parametrize("path", ["/calculate", "/whatif"])
-def test_dependent_care_notice_is_shown_with_the_result(path: str) -> None:
-    # A spouse with no income caps the credit at zero; the notice is still due.
+def test_no_self_employment_notice_for_the_dependent_care_credit(path: str) -> None:
+    # Form 2441 lines 4 and 5 are now net of each person's Schedule SE line 13.
     care = {"care_persons": "1", "care_expenses": "3000"}
-    text = "self-employment income is not reduced here"
-    assert text in _post(path, p_1099nec_0_compensation="2500", **care)
-    assert text not in _post(path, **care)
+    page = _post(path, p_1099nec_0_compensation="2500", **care)
+    assert "self-employment income is not reduced" not in page
+    assert "can be too high when that income is below the expense limit" not in page
 
 
 # Pub. 596, Rules 10 and 13 (all five years).

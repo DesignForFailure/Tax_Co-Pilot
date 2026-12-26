@@ -411,8 +411,8 @@ class TaxReturnInput(BaseModel):
     def earned_income_primary(self) -> Decimal:
         """Primary taxpayer's earned income: wages + 1099-NEC compensation.
 
-        Form 2441 also subtracts the half-SE-tax deduction; that is not done
-        here (documented simplification).
+        Before the deduction for one-half of self-employment tax; the federal
+        packs subtract each person's own (Form 2441 lines 4 and 5).
         """
         return self._earned_income_for_role(TaxpayerRole.PRIMARY)
 

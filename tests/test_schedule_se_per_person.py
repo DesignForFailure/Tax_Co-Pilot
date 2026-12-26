@@ -415,13 +415,6 @@ def test_care_notice_names_parents_living_apart() -> None:
     assert "That is right for a child under 13" not in notice
 
 
-OLDER_CARE_NOTICE = (
-    "Dependent care credit: self-employment income is not reduced here by the deductible "
-    "part of self-employment tax (Form 2441), so the credit can be too high when that "
-    "income is below the expense limit. Check it by hand."
-)
-
-
 @pytest.mark.parametrize("claimable", [True, False])
 def test_care_notices_do_not_clash(claimable: bool) -> None:
     inputs = make(
@@ -439,4 +432,5 @@ def test_care_notices_do_not_clash(claimable: bool) -> None:
         assert "the app gives none" in notice
         assert "can be too high" not in notice
     else:
-        assert care == [OLDER_CARE_NOTICE]
+        # Form 2441 earned income is net of the SE tax deduction: no notice is due.
+        assert care == []

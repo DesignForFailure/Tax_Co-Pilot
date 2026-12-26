@@ -365,16 +365,6 @@ def result_notices(inputs: TaxReturnInput) -> list[str]:
             " of one of these, figure Form 2441 by hand, because the app's result can be too "
             "low."
         )
-    if (
-        inputs.dependent_care_expenses > 0
-        and inputs.total_self_employment_income() > 0
-        and not inputs.can_be_claimed_as_dependent
-    ):
-        notices.append(
-            "Dependent care credit: self-employment income is not reduced here by the "
-            "deductible part of self-employment tax (Form 2441), so the credit can be too "
-            "high when that income is below the expense limit. Check it by hand."
-        )
     return notices
 
 

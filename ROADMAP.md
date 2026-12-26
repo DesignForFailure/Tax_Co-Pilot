@@ -660,10 +660,8 @@ Known gaps that give a result without refusing:
 - 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
 - Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed.
 - Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.
-- Dependent care credit: self-employment earned income is not reduced by the deductible part of self-employment tax (Form 2441), so the credit can be too high when that income is below the expense limit.
 - Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.
 - IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.
-- A dependent's standard deduction does not reduce 1099-NEC income by the deductible SE tax.
 - IRA deduction for MFS with benefits and only the spouse covered: Pub. 590-A Appendix B is not applied.
 - Schedule 8812 Part II-B (three or more children).
 

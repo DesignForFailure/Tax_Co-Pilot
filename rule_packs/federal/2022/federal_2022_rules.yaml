@@ -934,6 +934,17 @@ rules:
     table: "constants.dependent_std_addon"
     key: { ref: "input.filing_status" }
 
+  - id: "fed.2022.deductions.dependent_earned_income"
+    description: "Earned income for a dependent's standard deduction: wages plus 1099-NEC income minus the deductible part of self-employment tax (Schedule 1 line 15); a joint return uses both spouses' amounts"
+    form_line: "Standard Deduction Worksheet for Dependents Line 2"
+    type: "formula"
+    expression: "earned - se_ded"
+    inputs:
+      earned: { ref: "input.earned_income.total" }
+      se_ded: { ref: "fed.2022.se.deduction" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
   - id: "fed.2022.deductions.standard_total"
     description: "Standard deduction including age-65+/blind additions; limited for dependents; zero when an MFS spouse itemizes (IRC 63(c)(6))"
     form_line: "Standard Deduction Worksheet"
@@ -944,7 +955,7 @@ rules:
       additional: { ref: "fed.2022.deductions.additional_standard" }
       floor: { ref: "fed.2022.deductions.dependent_floor" }
       addon: { ref: "fed.2022.deductions.dependent_addon" }
-      earned: { ref: "input.earned_income.total" }
+      earned: { ref: "fed.2022.deductions.dependent_earned_income" }
       dep: { ref: "input.flag.dependent_filer" }
       zeroed: { ref: "input.flag.spouse_itemizes" }
       one: { literal: "1" }
@@ -2059,14 +2070,36 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
+  - id: "fed.2022.credits.care.earned_primary"
+    description: "Your earned income for Form 2441: wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax (Schedule SE line 13)"
+    form_line: "Form 2441 Line 4"
+    type: "formula"
+    expression: "earned - se_ded"
+    inputs:
+      earned: { ref: "input.earned_income.primary" }
+      se_ded: { ref: "fed.2022.se.primary_deduction" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2022.credits.care.earned_spouse"
+    description: "Spouse's earned income for Form 2441: wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax (Schedule SE line 13)"
+    form_line: "Form 2441 Line 5"
+    type: "formula"
+    expression: "earned - se_ded"
+    inputs:
+      earned: { ref: "input.earned_income.spouse" }
+      se_ded: { ref: "fed.2022.se.spouse_deduction" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
   - id: "fed.2022.credits.care.earned_cap"
     description: "Earned income limit: taxpayer's earned income; for MFJ the smaller of the two spouses' (a no-income spouse zeroes the credit)"
     form_line: "Form 2441 Lines 4-5"
     type: "formula"
     expression: "primary * (one - mfj) + min(primary, spouse) * mfj"
     inputs:
-      primary: { ref: "input.earned_income.primary" }
-      spouse: { ref: "input.earned_income.spouse" }
+      primary: { ref: "fed.2022.credits.care.earned_primary" }
+      spouse: { ref: "fed.2022.credits.care.earned_spouse" }
       mfj: { ref: "fed.2022.credits.care.spouse_required" }
       one: { literal: "1" }
     rounding: "ROUND_HALF_UP"

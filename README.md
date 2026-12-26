@@ -515,6 +515,7 @@ Tax_Co-Pilot/
     ├── test_deep_review_fixes.py
     ├── test_crosscheck_script.py
     ├── test_dependent_care.py
+    ├── test_earned_income_after_se_deduction.py
     ├── test_edge_cases.py
     ├── test_education_credits.py
     ├── test_encoding_guard.py
