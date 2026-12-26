@@ -2031,13 +2031,14 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2023.credits.edu.llc"
-    description: "Lifetime Learning Credit after MAGI phaseout (nonrefundable)"
+    description: "Lifetime Learning Credit after MAGI phaseout (nonrefundable); none when every filer lacks an SSN or ITIN and no dependent is entered, so no student has one (Form 8863 instructions, Who cannot claim a credit, item 5)"
     form_line: "Form 8863 Line 19"
     type: "formula"
-    expression: "tentative * ratio"
+    expression: "tentative * ratio * tin"
     inputs:
       tentative: { ref: "fed.2023.credits.edu.llc_tentative" }
       ratio: { ref: "fed.2023.credits.edu.ratio" }
+      tin: { ref: "input.flag.llc_student_tin" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

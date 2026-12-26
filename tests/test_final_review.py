@@ -495,8 +495,8 @@ def test_lifetime_learning_notice_when_someone_has_no_tin(year: int) -> None:
     (notice,) = _llc_notices(_spouse_without_tin(year, llc_expenses=Decimal(5000)))
     assert "only if the student has an SSN or ITIN" in notice
     assert "does not ask who the student is" in notice
-    # Form 8863 (2021) names no due date for the lifetime learning student.
-    assert ("by the due date of the return" in notice) is (year > 2021)
+    # Form 8863 instructions, "Who cannot claim a credit", item 5: every year.
+    assert "by the due date of the return (including extensions)" in notice
 
 
 @pytest.mark.parametrize("tin", [TinType.SSN, TinType.ITIN])
@@ -508,6 +508,332 @@ def test_no_lifetime_learning_notice_when_everyone_has_a_number(tin: TinType) ->
 def test_no_lifetime_learning_notice_without_lifetime_learning_expenses() -> None:
     students = [EducationExpenseData(qualified_expenses=Decimal(4000))]
     assert not _llc_notices(_spouse_without_tin(2024, education_students=students))
+
+
+# Form 8863 instructions, "Who Can Claim an Education Credit": the student is the
+# filer, the spouse on a joint return or a dependent claimed on the return. "Who
+# cannot claim a credit", item 5 (2021-2025): no credit if the student has no TIN
+# by the due date. When every filer is marked "None yet" and no dependent is
+# entered, no student can have one, so the lifetime learning credit is zero.
+def _withheld(wages: int, withheld: int, **extra: Any) -> dict[str, Any]:
+    w2 = W2Data(wages=Decimal(wages), federal_withheld=Decimal(withheld))
+    return {"w2s": [w2], **extra}
+
+
+def _run_return(inputs: Any) -> Any:
+    return CalculationEngine(PACKS[inputs.tax_year], inputs).run()
+
+
+# Issue #98 example. Wages 60,000 less the standard deduction; Tax Table tax for
+# single filers; no credit; 9,000 withheld. Before the fix each refund was 1,000 more.
+@pytest.mark.parametrize(
+    ("year", "tax", "refund"),
+    [
+        (2021, 6193, 2807),
+        (2022, 5974, 3026),
+        (2023, 5466, 3534),
+        (2024, 5219, 3781),
+        (2025, 5075, 3925),
+    ],
+)
+def test_no_lifetime_learning_credit_for_a_lone_filer_without_a_tin(
+    year: int, tax: int, refund: int
+) -> None:
+    inputs = make(
+        year,
+        "single",
+        primary=_withheld(60000, 9000, tin_type=TinType.NONE),
+        llc_expenses=Decimal(5000),
+    )
+    engine = CalculationEngine(PACKS[year], inputs)
+    run = engine.run()
+    assert engine.resolved[f"fed.{year}.credits.edu.llc_tentative"] == 1000
+    assert engine.resolved[f"fed.{year}.credits.edu.llc"] == 0
+    assert engine.resolved[f"fed.{year}.tax.brackets"] == tax
+    assert run.output.education_credits == 0
+    assert run.output.total_credits == 0
+    assert run.output.refund_or_owed == refund
+
+
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("tin", [TinType.SSN, TinType.ITIN])
+def test_lone_filer_with_a_number_keeps_the_lifetime_learning_credit(
+    year: int, tin: TinType
+) -> None:
+    inputs = make(
+        year, "single", primary=_pay(60000, tin_type=tin), llc_expenses=Decimal(5000)
+    )
+    assert values(inputs)["credits.edu.llc"] == 1000
+
+
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["hoh", "qss"])
+def test_no_lifetime_learning_credit_without_a_tin_or_a_dependent(year: int, status: str) -> None:
+    inputs = make(
+        year, status, primary=_pay(60000, tin_type=TinType.NONE), llc_expenses=Decimal(5000)
+    )
+    assert values(inputs)["credits.edu.llc"] == 0
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_no_lifetime_learning_credit_when_neither_spouse_has_a_tin(year: int) -> None:
+    none = {"tin_type": TinType.NONE}
+    inputs = make(
+        year, "mfj", primary=_pay(60000, **none), spouse=none, llc_expenses=Decimal(5000)
+    )
+    assert values(inputs)["credits.edu.llc"] == 0
+
+
+def test_refund_when_neither_spouse_has_a_tin() -> None:
+    # 2024 joint: 60,000 - 29,200 = 30,800; Tax Table 3,235; 4,000 withheld.
+    inputs = make(
+        2024,
+        "mfj",
+        primary=_withheld(60000, 4000, tin_type=TinType.NONE),
+        spouse={"tin_type": TinType.NONE},
+        llc_expenses=Decimal(5000),
+    )
+    run = CalculationEngine(PACKS[2024], inputs).run()
+    assert run.output.education_credits == 0
+    assert run.output.refund_or_owed == 765
+
+
+# A dependent may be the student and the app does not ask for a dependent's
+# number, so the credit stays and the notice asks the filer to check.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("dependents", [{"qualifying_children": 1}, {"other_dependents": 1}])
+def test_lifetime_learning_credit_stays_when_a_dependent_may_be_the_student(
+    year: int, dependents: dict[str, Any]
+) -> None:
+    inputs = make(
+        year,
+        "hoh",
+        primary=_pay(60000, tin_type=TinType.NONE),
+        llc_expenses=Decimal(5000),
+        **dependents,
+    )
+    assert values(inputs)["credits.edu.llc"] == 1000
+    (notice,) = _llc_notices(inputs)
+    assert "does not ask who the student is" in notice
+
+
+def test_claimable_filer_without_a_tin_gets_no_lifetime_learning_credit() -> None:
+    inputs = make(
+        2024,
+        "single",
+        primary=_pay(60000, tin_type=TinType.NONE),
+        llc_expenses=Decimal(5000),
+        can_be_claimed_as_dependent=True,
+        dependency_not_claimed=True,
+    )
+    assert values(inputs)["credits.edu.llc"] == 0
+
+
+# Form 8863 lines 10-18: 12,000 is capped at 10,000; 20% is 2,000; MAGI 85,000
+# leaves (90,000 - 85,000) / 10,000 = 0.500, so 1,000. Without a number, zero.
+@pytest.mark.parametrize(("tin", "credit"), [(TinType.SSN, 1000), (TinType.NONE, 0)])
+def test_tin_rule_applies_after_the_phaseout(tin: TinType, credit: int) -> None:
+    inputs = make(
+        2024, "single", primary=_pay(85000, tin_type=tin), llc_expenses=Decimal(12000)
+    )
+    assert values(inputs)["credits.edu.llc"] == credit
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_notice_says_the_lifetime_learning_credit_is_not_allowed(year: int) -> None:
+    inputs = make(
+        year, "single", primary=_pay(60000, tin_type=TinType.NONE), llc_expenses=Decimal(5000)
+    )
+    (notice,) = _llc_notices(inputs)
+    assert "not allowed on this return" in notice
+    assert "by the due date of the return (including extensions)" in notice
+    assert "Every filer here is marked 'None yet' and no dependents are entered" in notice
+    assert "count that dependent under Qualifying Children or Other Dependents" in notice
+    assert "check this yourself" not in notice
+
+
+def test_a_joint_return_entered_with_one_person_is_not_decided() -> None:
+    inputs = make(
+        2024, "mfj", primary=_pay(60000, tin_type=TinType.NONE), llc_expenses=Decimal(5000)
+    )
+    inputs.taxpayers = inputs.taxpayers[:1]
+    assert values(inputs)["credits.edu.llc"] == 1000
+    (notice,) = _llc_notices(inputs)
+    assert "does not ask who the student is" in notice
+
+
+def test_calculate_page_and_roadmap_state_the_education_limit() -> None:
+    page = (PAGES / "calculate.html").read_text()
+    limits = page.split("Not Calculated")[1].split("</ul>")[0]
+    roadmap = Path("ROADMAP.md").read_text().split("### M41")[1].split("## Phase")[0]
+    for text in (limits, roadmap):
+        assert "by the due date of the return, including extensions" in text
+        assert "for 2022-2025" not in text.split("Education credits:")[1].split("\n")[0]
+        assert "every filer is marked 'None yet' and no dependents are entered" in text
+        assert "not a US citizen, national or resident alien has no field" in text
+
+
+# Issue #98 item 3: a saved run shows its notices.
+def test_notices_are_shown_on_a_saved_run() -> None:
+    from app.route_helpers.db_state import load_latest_run
+
+    text = "only if the student has an SSN or ITIN"
+    _post("/calculate", s_tin="none", llc_expenses="5000")
+    with_notice = load_latest_run()
+    _post("/calculate", llc_expenses="5000")
+    without_notice = load_latest_run()
+    assert with_notice is not None and without_notice is not None
+    assert with_notice.id != without_notice.id
+    client = TestClient(app, base_url="http://localhost")
+    shown = client.get(f"/runs/{with_notice.id}")
+    assert shown.status_code == 200
+    assert text in unescape(shown.text)
+    assert text not in unescape(client.get(f"/runs/{without_notice.id}").text)
+
+
+def test_zero_credit_notice_is_shown_with_the_result() -> None:
+    page = _post(
+        "/calculate",
+        filing_status="single",
+        p_tin="none",
+        llc_expenses="5000",
+        s_first="",
+        s_last="",
+    )
+    assert "Lifetime learning credit: not allowed on this return" in page
+
+
+# Issue #98 item 3: the what-if page can now say who has no number.
+def test_what_if_page_asks_the_taxpayer_id_type() -> None:
+    text = (PAGES / "whatif.html").read_text()
+    assert 'name="p_tin"' in text
+    assert 'name="s_tin"' in text
+
+
+# Pub. 596, Rule 8, "Foster child" (2021-2025).
+@pytest.mark.parametrize("page", ["calculate", "whatif"])
+def test_qualifying_child_question_defines_a_foster_parent(page: str) -> None:
+    text = (PAGES / f"{page}.html").read_text()
+    block = text.split('name="qc_of_another"')[1].split("</div>")[0]
+    assert "authorized placement agency or a court order placed you with them" in block
+
+
+# Issue #105 item 2. Pub. 501, Dependent Taxpayer Test: a filer who can be
+# claimed cannot claim dependents, so only the filer (and a spouse on a joint
+# return) can be the student.
+def _claimable(
+    year: int, rows: int, *, unclaimed: bool = True, status: str = "single", **fields: Any
+) -> Any:
+    students = [EducationExpenseData(qualified_expenses=Decimal(4000)) for _ in range(rows)]
+    return make(
+        year,
+        status,
+        primary=_withheld(40000, 5000, age_at_year_end=30),
+        can_be_claimed_as_dependent=True,
+        dependency_not_claimed=unclaimed,
+        education_students=students,
+        **fields,
+    )
+
+
+def _education_notices(inputs: Any) -> list[str]:
+    return [n for n in result_notices(inputs) if n.startswith("Education credits")]
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_claimable_filer_is_told_a_child_brings_no_education_credit(year: int) -> None:
+    inputs = _claimable(year, 1)
+    # One student can be the filer, so the credit is computed: 2,000 + 25% x 2,000.
+    assert values(inputs)["credits.edu.aotc"] == 2500
+    (notice,) = _education_notices(inputs)
+    assert "you cannot claim dependents" in notice
+    assert "Tuition for your child or for anyone else brings no credit" in notice
+    assert "check this yourself" in notice
+    assert "joint return" not in notice
+
+
+def test_claimable_filer_notice_covers_lifetime_learning_expenses() -> None:
+    inputs = _claimable(2024, 0, llc_expenses=Decimal(4000))
+    assert values(inputs)["credits.edu.llc"] == 800
+    assert len(_education_notices(inputs)) == 1
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        _claimable(2024, 0),
+        _claimable(2024, 1, unclaimed=False),
+        make(2024, "single", 40000, llc_expenses=Decimal(4000)),
+    ],
+)
+def test_no_claimable_filer_notice_otherwise(inputs: Any) -> None:
+    assert not _education_notices(inputs)
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_claimable_filer_cannot_enter_a_second_student(year: int) -> None:
+    with pytest.raises(UnsupportedScenarioError, match="entered 2 American opportunity") as err:
+        _run_return(_claimable(year, 2))
+    assert "the student can only be you:" in str(err.value)
+    assert ("clear the box instead" in str(err.value)) is (year > 2021)
+
+
+# Pub. 501, Joint Return Test, Example 3 (2021-2025): a couple who file jointly to
+# claim an education credit cannot be claimed, so the box is wrong on that return.
+@pytest.mark.parametrize("year", YEARS)
+def test_claimable_joint_filers_are_told_to_clear_the_box(year: int) -> None:
+    joint = _claimable(year, 2, status="mfj")
+    # Two students of 4,000 each: 2 x (2,000 + 25% x 2,000).
+    assert _run_return(joint).output.education_credits == 5000
+    (notice,) = _education_notices(joint)
+    assert "on a joint return" in notice
+    assert "nobody can claim either of you" in notice
+    assert "Clear the box" in notice
+    assert "only for your own education expenses" not in notice
+    with pytest.raises(UnsupportedScenarioError, match="on a joint return and entered 3") as err:
+        _run_return(_claimable(year, 3, status="mfj"))
+    assert "nobody can claim either of you" in str(err.value)
+    assert "clear the box and count each dependent student" in str(err.value)
+    assert "the student can only be you" not in str(err.value)
+
+
+def test_claimed_filer_with_two_students_is_not_refused() -> None:
+    # The credit is already zero (Form 8863 instructions, Who cannot claim a credit, item 1).
+    assert _run_return(_claimable(2024, 2, unclaimed=False)).output.education_credits == 0
+
+
+def test_more_students_than_people_on_the_return_is_refused() -> None:
+    students = [EducationExpenseData(qualified_expenses=Decimal(4000)) for _ in range(2)]
+    alone = make(2024, "single", 40000, education_students=students)
+    with pytest.raises(UnsupportedScenarioError, match="only 1 person on this return") as err:
+        _run_return(alone)
+    # Schedule 8812 instructions, credit for other dependents, condition 3.
+    assert "not a US citizen, national or resident alien has no field" in str(err.value)
+    with_dependent = make(2024, "single", 40000, education_students=students, other_dependents=1)
+    assert _run_return(with_dependent).output.education_credits == 5000
+    joint = make(2024, "mfj", 40000, education_students=students)
+    assert _run_return(joint).output.education_credits == 5000
+    # A row without expenses is not a student.
+    rows = [*students[:1], EducationExpenseData(student_name="x")]
+    blank = make(2024, "single", 40000, education_students=rows)
+    assert _run_return(blank).output.education_credits == 2500
+
+
+def test_what_if_is_not_refused_on_the_separate_side() -> None:
+    from app.engine.whatif import WhatIfEngine
+
+    students = [EducationExpenseData(qualified_expenses=Decimal(4000)) for _ in range(2)]
+    base = make(
+        2024,
+        "mfj",
+        primary=_pay(40000),
+        spouse=_pay(30000),
+        education_students=students,
+        community_income_allocated=True,
+        state_of_residence="GA",
+    )
+    comparison = WhatIfEngine(PACKS[2024]).compare_filing_status(base)
+    assert comparison.scenario_a.total_tax >= 0
 
 
 # Form 2441 instructions, earned income: Schedule SE line 3 less the deductible

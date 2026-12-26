@@ -271,6 +271,7 @@ def check_computed_scenario(
     _check_savers_answers(inputs, year, resolved)
     _check_aotc_under_24(inputs, year, resolved)
     _check_blank_ages(inputs, year, resolved)
+    _check_education_students(inputs, year, resolved)
     if year == 2021:
         advance = inputs.advance_child_tax_credit or Decimal("0")
         allowed = resolved.get(f"fed.{year}.credits.ctc.after_phaseout", Decimal("0"))
@@ -431,21 +432,126 @@ def _check_blank_ages(
             )
 
 
-def result_notices(inputs: TaxReturnInput) -> list[str]:
-    """What the filer must check by hand on a return that was computed."""
-    notices: list[str] = []
-    if inputs.llc_expenses > 0 and any(tp.tin_type == TinType.NONE for tp in inputs.taxpayers):
-        # Form 8863 (2021) sets no due date for a lifetime learning student's number.
-        when = (
-            " by the due date of the return (including extensions)"
-            if inputs.tax_year > 2021
+def _filers(inputs: TaxReturnInput) -> int:
+    return 2 if inputs.filing_status == FilingStatus.MFJ else 1
+
+
+def _no_student_with_tin(inputs: TaxReturnInput) -> bool:
+    """Every filer is marked 'None yet' and no dependent is entered.
+
+    Form 8863 instructions, "Who Can Claim an Education Credit": the student is
+    the filer, the spouse on a joint return or a dependent claimed on the return.
+    A joint return entered with one person is not decided here.
+    """
+    return (
+        len(inputs.taxpayers) >= _filers(inputs)
+        and all(tp.tin_type == TinType.NONE for tp in inputs.taxpayers)
+        and inputs.qualifying_children + inputs.other_dependents == 0
+    )
+
+
+def _check_education_students(
+    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+) -> None:
+    """Refuse more American opportunity students than people who can be one.
+
+    Form 8863 Part III takes the student's name and number "as shown on page 1
+    of your tax return": the filer, the spouse or a claimed dependent.
+    """
+    if resolved.get(f"fed.{year}.credits.edu.aotc", Decimal("0")) <= 0:
+        return
+    students = sum(s.qualified_expenses > 0 for s in inputs.education_students)
+    people = _filers(inputs) + inputs.qualifying_children + inputs.other_dependents
+    if students <= people:
+        return
+    source = "Form 8863 instructions, Who Can Claim an Education Credit"
+    ticked = "You ticked 'Someone can claim me as a dependent'"
+    if inputs.can_be_claimed_as_dependent and inputs.filing_status == FilingStatus.MFJ:
+        # Pub. 501, Joint Return Test, Example 3 (2021-2025): a joint return filed
+        # to claim an education credit means neither spouse can be claimed.
+        raise UnsupportedScenarioError(
+            f"{ticked} on a joint return and entered {students} American opportunity "
+            "students. A joint return that claims an education credit is not filed only to "
+            "get back withheld or estimated tax, so nobody can claim either of you (Pub. 501, "
+            "Joint Return Test): clear the box and count each dependent student under "
+            "Qualifying Children or Other Dependents. While the box is ticked, only you and "
+            f"your spouse can be students ({source})."
+        )
+    if inputs.can_be_claimed_as_dependent:
+        # Pub. 501, Dependent Taxpayer Test; the exception is in it from 2022.
+        exception = (
+            " If the person who can claim you is not required to file and either does not "
+            "file or files only to get back withheld or estimated tax, clear the box instead."
+            if year > 2021
             else ""
         )
+        raise UnsupportedScenarioError(
+            f"{ticked} and entered {students} American opportunity students. You cannot "
+            "claim dependents, so the student can only be you: tuition for your child or for "
+            f"anyone else brings no credit on this return. Remove the other students ({source}; "
+            f"Pub. 501, Dependent Taxpayer Test).{exception}"
+        )
+    raise UnsupportedScenarioError(
+        f"You entered {students} American opportunity students, but only {people} "
+        f"{'person' if people == 1 else 'people'} on this return can be one: the student "
+        "must be you, your spouse on a joint return, or a dependent you claim "
+        f"({source}). Count each dependent student under Qualifying Children or Other "
+        "Dependents, or remove the extra students. A dependent student who is not a US "
+        "citizen, national or resident alien has no field here (Other Dependents would add "
+        "the $500 credit): figure that return by hand."
+    )
+
+
+def _education_notices(inputs: TaxReturnInput) -> list[str]:
+    notices: list[str] = []
+    due = "by the due date of the return (including extensions)"
+    if inputs.llc_expenses > 0 and _no_student_with_tin(inputs):
+        notices.append(
+            "Lifetime learning credit: not allowed on this return. The student must have an "
+            f"SSN or ITIN {due}, and can only be a filer or a dependent claimed on the return "
+            "(Form 8863 instructions, Who Can Claim an Education Credit). Every filer here is "
+            "marked 'None yet' and no dependents are entered, so the app gives no lifetime "
+            "learning credit. If the student is a dependent you claim who has a number, count "
+            "that dependent under Qualifying Children or Other Dependents. A result saved "
+            "before this check may still show a credit: calculate it again."
+        )
+    elif inputs.llc_expenses > 0 and any(
+        tp.tin_type == TinType.NONE for tp in inputs.taxpayers
+    ):
+        # Form 8863 instructions, "Who cannot claim a credit", item 5, in every year
+        # 2021-2025 (the 2021 Table 1 leaves the lifetime learning cell blank).
         notices.append(
             "Lifetime learning credit: it is allowed only if the student has an SSN or "
-            f"ITIN{when}. Someone on this return is marked 'None yet' and the app does "
+            f"ITIN {due}. Someone on this return is marked 'None yet' and the app does "
             "not ask who the student is, so check this yourself."
         )
+    expenses = inputs.llc_expenses > 0 or any(
+        s.qualified_expenses > 0 for s in inputs.education_students
+    )
+    unclaimed = inputs.can_be_claimed_as_dependent and inputs.dependency_not_claimed
+    if expenses and unclaimed and inputs.filing_status == FilingStatus.MFJ:
+        # Pub. 501, Joint Return Test, Example 3 (2021-2025).
+        notices.append(
+            "Education credits: you ticked 'Someone can claim me as a dependent' on a joint "
+            "return. A joint return that claims an education credit is not filed only to get "
+            "back withheld or estimated tax, so nobody can claim either of you (Pub. 501, "
+            "Joint Return Test). Clear the box, enter your dependents if you have any, and "
+            "calculate again: with the box ticked the result can be wrong."
+        )
+    elif expenses and unclaimed:
+        notices.append(
+            "Education credits: someone can claim you as a dependent, so you cannot claim "
+            "dependents, and a credit is allowed only for your own education expenses. "
+            "Tuition for your child or for anyone else brings no credit on this return (Form "
+            "8863 instructions, Who Can Claim an Education Credit; Pub. 501, Dependent "
+            "Taxpayer Test). The app does not ask who the student is, so check this yourself."
+        )
+    return notices
+
+
+def result_notices(inputs: TaxReturnInput) -> list[str]:
+    """What the filer must check by hand on a return that was computed."""
+    notices = _education_notices(inputs)
     if any(
         tp.form_1099_necs and any(w.social_security_wages is None for w in tp.w2s)
         for tp in inputs.taxpayers
@@ -535,7 +641,8 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     any_ssn = not inputs.taxpayers or any(tp.tin_type == TinType.SSN for tp in inputs.taxpayers)
     # Schedule 8812, and Form 8863 for the American opportunity credit only: the
     # filer, and a spouse on a joint return, need a taxpayer identification
-    # number. The lifetime learning credit asks only the student's.
+    # number. The lifetime learning credit asks only the student's, so it is
+    # denied only when nobody on the return can be a student who has one.
     all_tin = all(tp.tin_type != TinType.NONE for tp in inputs.taxpayers)
 
     # 2021 recovery rebate (IRC 6428B): $1,400 per person with an SSN, plus
@@ -589,6 +696,7 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
         "input.flag.all_ssn": _flag(all_ssn),
         "input.flag.any_ssn": _flag(any_ssn),
         "input.flag.all_tin": _flag(all_tin),
+        "input.flag.llc_student_tin": _flag(not _no_student_with_tin(inputs)),
         "input.flag.childless_age_25_64": _flag(childless_25_64),
         "input.flag.childless_age_19_up": _flag(childless_19_up),
         "input.earned_income.total": earned,

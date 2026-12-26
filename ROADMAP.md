@@ -658,7 +658,7 @@ Known gaps that give a result without refusing:
 - 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
 - Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed.
 - Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.
-- Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.
+- Education credits: the student must have an SSN or ITIN (a dependent student: an SSN, ITIN or ATIN) by the due date of the return, including extensions. The form does not ask who the student is or for a dependent's number. The lifetime learning credit is not given when every filer is marked 'None yet' and no dependents are entered; otherwise this is not checked, so leave out the expenses of a student without a number. A dependent student who is not a US citizen, national or resident alien has no field: Other Dependents would add the $500 credit.
 - IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.
 - Schedule 8812 Part II-B (three or more children).
 

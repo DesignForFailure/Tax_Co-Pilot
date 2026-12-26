@@ -53,8 +53,10 @@ def _run(
     wages: str,
     student_expenses: list[str] | None = None,
     llc: str = "0",
+    other_dependents: int = 0,
 ) -> tuple[CalculationEngine, ReturnRun]:
     inp = TaxReturnInput(
+        other_dependents=other_dependents,
         qualifying_child_of_another=False,
         community_income_allocated=True,
         tax_year=pack.tax_year,
@@ -106,8 +108,12 @@ def test_aotc_caps_per_student() -> None:
 
 
 def test_aotc_multiple_students_stack() -> None:
-    """Two students ($4,000 + $1,000): $2,500 + $1,000 = $3,500."""
-    e, _ = _run(FED_2024, FilingStatus.SINGLE, "50000", ["4000", "1000"])
+    """Two students ($4,000 + $1,000): $2,500 + $1,000 = $3,500.
+
+    The second student is a claimed dependent: a single filer alone can be
+    only one student (Form 8863 instructions, Who Can Claim an Education Credit).
+    """
+    e, _ = _run(FED_2024, FilingStatus.SINGLE, "50000", ["4000", "1000"], other_dependents=1)
     assert e.resolved["fed.2024.credits.edu.aotc_tentative"] == Decimal("3500.00")
     assert e.resolved["fed.2024.credits.edu.aotc"] == Decimal("3500")
 
