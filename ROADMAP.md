@@ -655,6 +655,7 @@ Known gaps that give a result without refusing:
 - 2021: a specified student must be at least age 24 for the childless EIC; the age 18 rule for a former foster or homeless youth is not computed.
 - Schedule SE: Box 1 stands in when W-2 Box 3 is blank. Lines 8b and 8c (Forms 4137 and 8919), railroad retirement pay, church employee income and the optional methods are not computed.
 - Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero. The same base is used when the IRA deduction of such a filer with a workplace plan is figured.
+- Excess Social Security tax withheld by two or more employers (Schedule 3 line 11): the credit is not added to payments. For 2022-2025 it is figured only for Schedule 8812 line 24.
 - 2021 recovery rebate: dependents are counted without an SSN or ATIN check.
 - Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed. With three or more children an earned income credit claimed by hand also lowers Schedule 8812 line 25, so the additional child tax credit can be too high.
 - Head of household with a nonresident spouse: a child entered only under Other Dependents does not make the filer unmarried.

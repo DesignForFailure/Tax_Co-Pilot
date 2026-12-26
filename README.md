@@ -209,9 +209,9 @@ Tax Co-Pilot is **stable** (1.0.x). The application compatibility promise descri
 ### Current Scope
 
 - Tax years 2021 through 2025 with federal 1040-style calculations
-- W-2 (incl. Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B, 1099-NEC, and SSA-1099 income support
+- W-2 (incl. Social Security Boxes 3, 4 and 7 and Medicare wages Box 5/6), 1099-INT, 1099-DIV, 1099-B, 1099-NEC, and SSA-1099 income support
 - Preferential LTCG/qualified-dividend rates, self-employment tax, Social Security taxability, and capital-loss carryover
-- Credits and surtaxes: EITC (with the combat pay election), CTC + refundable ACTC + ODC, education credits, dependent care, NIIT, Additional Medicare Tax (Form 8959 incl. Part IV withholding), age-65+/blind deductions, military provisions
+- Credits and surtaxes: EITC (with the combat pay election), CTC + refundable ACTC (incl. Schedule 8812 Part II-B for 2022-2025) + ODC, education credits, dependent care, NIIT, Additional Medicare Tax (Form 8959 incl. Part IV withholding), age-65+/blind deductions, military provisions
 - Withholding and estimated payments
 - Two-person filing (MFJ / MFS / Single / HoH / QSS)
 - 15 state packs: GA, CA, NY, PA, IL, NC (with dependent exemptions, state credits, NYC/Yonkers city tax, and the NY recapture) plus 9 no-income-tax stubs
@@ -529,6 +529,7 @@ Tax_Co-Pilot/
     ├── test_error_paths.py
     ├── test_error_text_leaks.py
     ├── test_federal_corrections.py
+    ├── test_final_review.py
     ├── test_forms.py
     ├── test_golden.py
     ├── test_golden2.py
@@ -556,6 +557,7 @@ Tax_Co-Pilot/
     ├── test_paste_import.py
     ├── test_rotate_key_atomic.py
     ├── test_rotate_key_indeterminate.py
+    ├── test_rotate_key_refused_key.py
     ├── test_route_coverage.py
     ├── test_security_hardening.py
     ├── test_rule_pack_editor.py
