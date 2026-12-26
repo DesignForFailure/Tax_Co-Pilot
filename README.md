@@ -560,6 +560,7 @@ Tax_Co-Pilot/
     ├── test_schedule_se_per_person.py
     ├── test_se_tax.py
     ├── test_services_hardening.py
+    ├── test_social_security_worksheet.py
     ├── test_state_ca_ny.py
     ├── test_state_corrections.py
     ├── test_state_credits.py

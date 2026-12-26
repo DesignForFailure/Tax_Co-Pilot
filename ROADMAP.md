@@ -664,7 +664,6 @@ Known gaps that give a result without refusing:
 - Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.
 - IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.
 - A dependent's standard deduction does not reduce 1099-NEC income by the deductible SE tax.
-- The Social Security benefits worksheet omits military moving and reservist travel expenses.
 - IRA deduction for MFS with benefits and only the spouse covered: Pub. 590-A Appendix B is not applied.
 - Schedule 8812 Part II-B (three or more children).
 

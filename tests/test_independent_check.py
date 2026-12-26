@@ -426,7 +426,6 @@ def test_pages_warn_about_the_two_2021_rules(page_name: str) -> None:
         "4137",
         "American opportunity",
         "1099-NEC",
-        "moving",
         "Appendix B",
         "Part II-B",
     ],

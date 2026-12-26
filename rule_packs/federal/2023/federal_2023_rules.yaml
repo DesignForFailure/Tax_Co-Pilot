@@ -379,11 +379,16 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
+  # Social Security Benefits Worksheet, line 6 (Form 1040 instructions 2023,
+  # page 32; Pub. 915 Worksheet 1, line 7): "Enter the total of the amounts
+  # from Schedule 1, lines 11 through 20, and 23 and 25". Modeled here: line 11
+  # educator, 12 reservist travel, 13 HSA, 14 military moving, 15 SE tax and
+  # 20 IRA. Line 21 (student loan interest) is not on that list.
   - id: "fed.2023.gross_income.ss_provisional"
-    description: "Provisional income for SS taxability (Pub 915 WS1 Line 8: non-SS income incl. tax-exempt interest + 50% benefits - adjustments other than student loan interest)"
-    form_line: "SS Worksheet Line 6"
+    description: "Provisional income for SS taxability: non-SS income, tax-exempt interest and 50% of benefits, less Schedule 1 lines 11 through 20 (worksheet line 5 minus line 6; student loan interest on line 21 is not subtracted)"
+    form_line: "SS Worksheet Line 7"
     type: "formula"
-    expression: "wages + interest + tax_exempt + dividends + gains + se + other + half_ss - educator - hsa - ira - se_tax"
+    expression: "wages + interest + tax_exempt + dividends + gains + se + other + half_ss - educator - travel - hsa - moving - se_tax - ira"
     inputs:
       wages: { ref: "fed.2023.gross_income.wages" }
       interest: { ref: "fed.2023.gross_income.interest" }
@@ -394,9 +399,11 @@ rules:
       other: { ref: "fed.2023.gross_income.other" }
       half_ss: { ref: "fed.2023.gross_income.ss_half_benefits" }
       educator: { ref: "fed.2023.adjustments.educator" }
+      travel: { ref: "fed.2023.adjustments.reservist_travel" }
       hsa: { ref: "fed.2023.adjustments.hsa" }
-      ira: { ref: "fed.2023.adjustments.ira" }
+      moving: { ref: "fed.2023.adjustments.military_moving" }
       se_tax: { ref: "fed.2023.adjustments.se_tax" }
+      ira: { ref: "fed.2023.adjustments.ira" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
