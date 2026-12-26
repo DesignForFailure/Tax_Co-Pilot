@@ -448,11 +448,16 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
+  # Social Security Benefits Worksheet, line 6 (Form 1040 instructions 2025,
+  # page 32; Pub. 915 Worksheet 1, line 7): "Enter the total of the amounts
+  # from Schedule 1, lines 11 through 20, and 23 and 25". Modeled here: line 11
+  # educator, 12 reservist travel, 13 HSA, 14 military moving, 15 SE tax and
+  # 20 IRA. Line 21 (student loan interest) is not on that list.
   - id: "fed.2025.gross_income.ss_provisional"
-    description: "Provisional income for SS taxability (Pub 915 WS1 Line 8: non-SS income incl. tax-exempt interest + 50% benefits - adjustments other than student loan interest)"
-    form_line: "SS Worksheet Line 6"
+    description: "Provisional income for SS taxability: non-SS income, tax-exempt interest and 50% of benefits, less Schedule 1 lines 11 through 20 (worksheet line 5 minus line 6; student loan interest on line 21 is not subtracted)"
+    form_line: "SS Worksheet Line 7"
     type: "formula"
-    expression: "wages + interest + tax_exempt + dividends + gains + se + other + half_ss - educator - hsa - ira - se_tax"
+    expression: "wages + interest + tax_exempt + dividends + gains + se + other + half_ss - educator - travel - hsa - moving - se_tax - ira"
     inputs:
       wages: { ref: "fed.2025.gross_income.wages" }
       interest: { ref: "fed.2025.gross_income.interest" }
@@ -463,9 +468,11 @@ rules:
       other: { ref: "fed.2025.gross_income.other" }
       half_ss: { ref: "fed.2025.gross_income.ss_half_benefits" }
       educator: { ref: "fed.2025.adjustments.educator" }
+      travel: { ref: "fed.2025.adjustments.reservist_travel" }
       hsa: { ref: "fed.2025.adjustments.hsa" }
-      ira: { ref: "fed.2025.adjustments.ira" }
+      moving: { ref: "fed.2025.adjustments.military_moving" }
       se_tax: { ref: "fed.2025.adjustments.se_tax" }
+      ira: { ref: "fed.2025.adjustments.ira" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -624,9 +631,9 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
-  - id: "fed.2025.adjustments.ira_magi"
-    description: "MAGI for the IRA phaseout (before IRA and student loan deductions; Social Security with a covered plan is refused)"
-    form_line: "IRA Deduction Worksheet"
+  - id: "fed.2025.adjustments.ira_agi_before_ss"
+    description: "AGI before Social Security benefits, the IRA deduction and the student loan interest deduction (Pub. 590-A Worksheet 1-1; Appendix B Worksheet 1 line 1)"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 1"
     type: "formula"
     expression: "wages + interest + dividends + gains + se_inc + other - educator - hsa - se - moving - travel"
     inputs:
@@ -641,6 +648,69 @@ rules:
       se: { ref: "fed.2025.adjustments.se_tax" }
       moving: { ref: "fed.2025.adjustments.military_moving" }
       travel: { ref: "fed.2025.adjustments.reservist_travel" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_ss_provisional"
+    description: "Income tested against the base amount as if no IRA deduction were taken: AGI before benefits plus half the benefits plus tax-exempt interest"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 6"
+    type: "formula"
+    expression: "agi + half_ss + tax_exempt"
+    inputs:
+      agi: { ref: "fed.2025.adjustments.ira_agi_before_ss" }
+      half_ss: { ref: "fed.2025.gross_income.ss_half_benefits" }
+      tax_exempt: { ref: "input.1099int.tax_exempt" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_ss_lower"
+    description: "Half of the excess over the base amount, up to half the benefits and half the gap to the adjusted base amount"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 13"
+    type: "formula"
+    expression: "max(min((prov - base) * rate, (upper - base) * rate, half_ss), zero)"
+    inputs:
+      prov: { ref: "fed.2025.adjustments.ira_ss_provisional" }
+      base: { ref: "fed.2025.gross_income.ss_base_effective" }
+      upper: { ref: "fed.2025.gross_income.ss_upper_effective" }
+      rate: { literal: "0.50" }
+      half_ss: { ref: "fed.2025.gross_income.ss_half_benefits" }
+      zero: { literal: "0" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_ss_upper"
+    description: "85% of the excess over the adjusted base amount"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 14"
+    type: "formula"
+    expression: "max((prov - upper) * rate, zero)"
+    inputs:
+      prov: { ref: "fed.2025.adjustments.ira_ss_provisional" }
+      upper: { ref: "fed.2025.gross_income.ss_upper_effective" }
+      rate: { literal: "0.85" }
+      zero: { literal: "0" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_ss_taxable"
+    description: "Taxable benefits counted in modified AGI for the IRA phaseout, figured as if no IRA deduction were taken"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 17"
+    type: "formula"
+    expression: "min(max_taxable, lower + upper)"
+    inputs:
+      max_taxable: { ref: "fed.2025.gross_income.ss_max_taxable" }
+      lower: { ref: "fed.2025.adjustments.ira_ss_lower" }
+      upper: { ref: "fed.2025.adjustments.ira_ss_upper" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_magi"
+    description: "Modified AGI for the IRA phaseout: AGI before the IRA and student loan deductions, with Social Security benefits taxed as if no IRA deduction were taken (Pub. 590-A Worksheet 1-1; Appendix B Worksheet 1)"
+    form_line: "Pub. 590-A Appendix B Worksheet 1 Line 19"
+    type: "formula"
+    expression: "agi + benefits"
+    inputs:
+      agi: { ref: "fed.2025.adjustments.ira_agi_before_ss" }
+      benefits: { ref: "fed.2025.adjustments.ira_ss_taxable" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -732,14 +802,111 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.adjustments.ira_compensation"
-    description: "Compensation supporting an IRA contribution: self-employment less deductible SE tax (Pub. 590-A; includes nontaxable combat pay, IRC 219(f)(7))"
+    description: "Compensation supporting an IRA contribution, everyone on the return: wages plus each person's net 1099-NEC income minus the deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7)). A person's net loss from self-employment counts as zero and is not subtracted from wages (Pub. 590-A, What Is Compensation)"
     form_line: "Pub 590-A"
     type: "formula"
-    expression: "earned - se_half + combat"
+    expression: "earned - min(nec_primary, zero) - min(nec_spouse, zero) - se_half + combat"
     inputs:
       earned: { ref: "input.earned_income.total" }
+      nec_primary: { ref: "input.1099nec.primary" }
+      nec_spouse: { ref: "input.1099nec.spouse" }
+      zero: { literal: "0" }
       se_half: { ref: "fed.2025.se.deduction" }
       combat: { ref: "input.military.combat_pay" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_primary_comp"
+    description: "Primary taxpayer: own compensation for the IRA limit, which is wages plus net 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7)). A net loss from self-employment counts as zero and is not subtracted from wages (Pub. 590-A, What Is Compensation)"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "earned - min(nec, zero) - se_ded + combat"
+    inputs:
+      earned: { ref: "input.earned_income.primary" }
+      nec: { ref: "input.1099nec.primary" }
+      zero: { literal: "0" }
+      se_ded: { ref: "fed.2025.se.primary_deduction" }
+      combat: { ref: "input.ira.primary_combat_pay" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_spouse_comp"
+    description: "Spouse: own compensation for the IRA limit, which is wages plus net 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7)). A net loss from self-employment counts as zero and is not subtracted from wages (Pub. 590-A, What Is Compensation)"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "earned - min(nec, zero) - se_ded + combat"
+    inputs:
+      earned: { ref: "input.earned_income.spouse" }
+      nec: { ref: "input.1099nec.spouse" }
+      zero: { literal: "0" }
+      se_ded: { ref: "fed.2025.se.spouse_deduction" }
+      combat: { ref: "input.ira.spouse_combat_pay" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_primary_lower"
+    description: "Primary taxpayer: 1 on a joint return when this person's compensation is less than the other spouse's, else 0 (IRC 219(c)(2))"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "min(max(theirs - own, zero), one) * joint"
+    inputs:
+      own: { ref: "fed.2025.adjustments.ira_primary_comp" }
+      theirs: { ref: "fed.2025.adjustments.ira_spouse_comp" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.adjustments.ira_spouse_lower"
+    description: "Spouse: 1 on a joint return when this person's compensation is less than the other spouse's, else 0 (IRC 219(c)(2))"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "min(max(theirs - own, zero), one) * joint"
+    inputs:
+      own: { ref: "fed.2025.adjustments.ira_spouse_comp" }
+      theirs: { ref: "fed.2025.adjustments.ira_primary_comp" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.adjustments.ira_primary_line5"
+    description: "Primary taxpayer: compensation limit of the IRA deduction. Own compensation; the lower-paid spouse on a joint return adds the other spouse's compensation less the other's IRA contributions, counted up to the other's own limit (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5 and Appendix B Worksheet 2 line 5). The other spouse's Roth IRA contributions have no field and are not subtracted. A return that is not joint counts all compensation entered on it"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "max(own, zero) + lower * max(theirs - min(max(their_paid, zero), full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
+    inputs:
+      own: { ref: "fed.2025.adjustments.ira_primary_comp" }
+      theirs: { ref: "fed.2025.adjustments.ira_spouse_comp" }
+      lower: { ref: "fed.2025.adjustments.ira_primary_lower" }
+      their_paid: { ref: "input.ira.spouse_contributions" }
+      full: { literal: "7000" }
+      catchup: { literal: "1000" }
+      their_age: { ref: "input.ira.spouse_age_50" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.adjustments.ira_spouse_line5"
+    description: "Spouse: compensation limit of the IRA deduction. Own compensation; the lower-paid spouse on a joint return adds the other spouse's compensation less the other's IRA contributions, counted up to the other's own limit (IRC 219(c); Pub. 590-A Worksheet 1-2 line 5 and Appendix B Worksheet 2 line 5). The other spouse's Roth IRA contributions have no field and are not subtracted. A return that is not joint counts all compensation entered on it"
+    form_line: "Pub. 590-A Worksheet 1-2 Line 5"
+    type: "formula"
+    expression: "max(own, zero) + lower * max(theirs - min(max(their_paid, zero), full + catchup * their_age, max(theirs, zero)), zero) + (one - joint) * max(theirs, zero)"
+    inputs:
+      own: { ref: "fed.2025.adjustments.ira_spouse_comp" }
+      theirs: { ref: "fed.2025.adjustments.ira_primary_comp" }
+      lower: { ref: "fed.2025.adjustments.ira_spouse_lower" }
+      their_paid: { ref: "input.adjustments.ira_contributions" }
+      full: { literal: "7000" }
+      catchup: { literal: "1000" }
+      their_age: { ref: "input.ira.primary_age_50" }
+      joint: { ref: "input.flag.joint_return" }
+      zero: { literal: "0" }
+      one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -757,7 +924,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.adjustments.ira_primary_units"
-    description: "Reduced IRA limit of the primary taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2)"
+    description: "Reduced IRA limit of the primary taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2; Appendix B Worksheet 2 with Social Security benefits)"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
     expression: "(full + catchup * age) * (one - min(max((magi - (cl * cov + sl * only + big * (one - cov - only))) / ((cu - cl) * cov + (su - sl) * only + (one - cov - only)), 0), one)) / ten"
@@ -779,16 +946,20 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.adjustments.ira_primary"
-    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout)"
+    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20. Never below zero: a negative contribution counts as none"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)))"
+    expression: "max(min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint)), zero)"
     inputs:
       paid: { ref: "input.adjustments.ira_contributions" }
       units: { ref: "fed.2025.adjustments.ira_primary_units" }
+      line5: { ref: "fed.2025.adjustments.ira_primary_line5" }
+      joint: { ref: "input.flag.joint_return" }
+      big: { literal: "1000000000" }
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -806,7 +977,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.adjustments.ira_spouse_units"
-    description: "Reduced IRA limit of the spouse taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2)"
+    description: "Reduced IRA limit of the spouse taxpayer in $10 units, rounded up (Pub. 590-A Worksheet 1-2; Appendix B Worksheet 2 with Social Security benefits)"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
     expression: "(full + catchup * age) * (one - min(max((magi - (cl * cov + sl * only + big * (one - cov - only))) / ((cu - cl) * cov + (su - sl) * only + (one - cov - only)), 0), one)) / ten"
@@ -828,28 +999,33 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.adjustments.ira_spouse"
-    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout)"
+    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20. Never below zero: a negative contribution counts as none"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)))"
+    expression: "max(min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint)), zero)"
     inputs:
       paid: { ref: "input.ira.spouse_contributions" }
       units: { ref: "fed.2025.adjustments.ira_spouse_units" }
+      line5: { ref: "fed.2025.adjustments.ira_spouse_line5" }
+      joint: { ref: "input.flag.joint_return" }
+      big: { literal: "1000000000" }
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
   - id: "fed.2025.adjustments.ira"
-    description: "IRA deduction: $7,000 per person plus $1,000 at 50+, phased out for plan participants, limited to compensation"
+    description: "IRA deduction: $7,000 per person plus $1,000 at 50+, phased out for plan participants, limited to compensation and never below zero"
     form_line: "Schedule 1 Line 20"
     type: "formula"
-    expression: "min(first + second, comp)"
+    expression: "max(min(first + second, comp), zero)"
     inputs:
       first: { ref: "fed.2025.adjustments.ira_primary" }
       second: { ref: "fed.2025.adjustments.ira_spouse" }
       comp: { ref: "fed.2025.adjustments.ira_compensation" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
@@ -998,6 +1174,17 @@ rules:
     table: "constants.dependent_std_addon"
     key: { ref: "input.filing_status" }
 
+  - id: "fed.2025.deductions.dependent_earned_income"
+    description: "Earned income for a dependent's standard deduction: wages plus 1099-NEC income minus the deductible part of self-employment tax (Schedule 1 line 15); a joint return uses both spouses' amounts"
+    form_line: "Standard Deduction Worksheet for Dependents Line 2"
+    type: "formula"
+    expression: "earned - se_ded"
+    inputs:
+      earned: { ref: "input.earned_income.total" }
+      se_ded: { ref: "fed.2025.se.deduction" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
   - id: "fed.2025.deductions.standard_total"
     description: "Standard deduction including age-65+/blind additions; limited for dependents; zero when an MFS spouse itemizes (IRC 63(c)(6))"
     form_line: "Standard Deduction Worksheet"
@@ -1008,7 +1195,7 @@ rules:
       additional: { ref: "fed.2025.deductions.additional_standard" }
       floor: { ref: "fed.2025.deductions.dependent_floor" }
       addon: { ref: "fed.2025.deductions.dependent_addon" }
-      earned: { ref: "input.earned_income.total" }
+      earned: { ref: "fed.2025.deductions.dependent_earned_income" }
       dep: { ref: "input.flag.dependent_filer" }
       zeroed: { ref: "input.flag.spouse_itemizes" }
       one: { literal: "1" }
@@ -1761,8 +1948,8 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2025.credits.actc.phase_in"
-    description: "15% of earned income above $2,500 (Form 8812 Line 19; the 3-or-more-children Social Security tax alternative is unmodeled - no payroll-tax inputs)"
-    form_line: "Form 8812 Line 19"
+    description: "15% of earned income above $2,500 (Form 8812 Lines 19 and 20)"
+    form_line: "Form 8812 Line 20"
     type: "formula"
     expression: "max((earned - floor) * rate, 0)"
     inputs:
@@ -1772,15 +1959,134 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
+  # Schedule 8812 Part II-B (three or more qualifying children), lines 21-26.
+  - id: "fed.2025.credits.actc.three_children"
+    description: "1 when line 16b counts three or more qualifying children, else 0 (Schedule 8812, question after line 20)"
+    form_line: "Form 8812 Part II-B gate (after line 20)"
+    type: "formula"
+    expression: "min(max(children - two, 0), one)"
+    inputs:
+      children: { ref: "input.qualifying_children" }
+      two: { literal: "2" }
+      one: { literal: "1" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.credits.actc.payroll_taxes"
+    description: "Social Security and Medicare taxes withheld (W-2 boxes 4 and 6) per the Additional Medicare Tax and RRTA Tax Worksheet: plus Form 8959 line 7 and half of line 13, less the Additional Medicare Tax withheld (Form 8959 line 22). Tier 1 RRTA tax is unmodeled"
+    form_line: "Form 8812 Line 21"
+    type: "formula"
+    expression: "ss_primary + ss_spouse + medicare + wage_excess * rate - amt_withheld + se_excess * rate * half"
+    inputs:
+      ss_primary: { ref: "input.w2.ss_withheld_primary" }
+      ss_spouse: { ref: "input.w2.ss_withheld_spouse" }
+      medicare: { ref: "input.w2.medicare_withheld" }
+      wage_excess: { ref: "fed.2025.addl_medicare.wage_excess" }
+      se_excess: { ref: "fed.2025.addl_medicare.se_excess" }
+      amt_withheld: { ref: "fed.2025.addl_medicare.withholding" }
+      rate: { literal: "0.009" }
+      half: { literal: "0.5" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.credits.excess_ss.primary"
+    description: "Primary: Social Security tax withheld by two or more employers above $10918.20 for 2025 (Schedule 3 line 11). What one employer withheld above that amount is left out: that employer refunds it"
+    form_line: "Schedule 3 Line 11"
+    type: "formula"
+    expression: "max(withheld - max(largest, limit), 0)"
+    inputs:
+      withheld: { ref: "input.w2.ss_withheld_primary" }
+      largest: { ref: "input.w2.ss_withheld_largest_primary" }
+      limit: { literal: "10918.20" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.credits.excess_ss.spouse"
+    description: "Spouse: Social Security tax withheld by two or more employers above $10918.20 for 2025 (Schedule 3 line 11). What one employer withheld above that amount is left out: that employer refunds it"
+    form_line: "Schedule 3 Line 11"
+    type: "formula"
+    expression: "max(withheld - max(largest, limit), 0)"
+    inputs:
+      withheld: { ref: "input.w2.ss_withheld_spouse" }
+      largest: { ref: "input.w2.ss_withheld_largest_spouse" }
+      limit: { literal: "10918.20" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.credits.excess_ss.total"
+    description: "Excess Social Security tax withheld, each spouse figured separately (Schedule 3 line 11). Used on Schedule 8812 line 24 only: the credit itself is not added to payments"
+    form_line: "Schedule 3 Line 11"
+    type: "sum"
+    inputs:
+      items:
+        - { ref: "fed.2025.credits.excess_ss.primary" }
+        - { ref: "fed.2025.credits.excess_ss.spouse" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.credits.actc.part_iib"
+    description: "Part II-B amount: line 21 plus the deductible part of self-employment tax figured from 1099-NEC income (line 22; a hand-entered Schedule 1 line 15 amount and Schedule 2 lines 5, 6 and 13 are not counted), less the earned income credit and excess Social Security tax withheld (line 24)"
+    form_line: "Form 8812 Line 25"
+    type: "formula"
+    expression: "max(payroll + se_ded - eic - excess_ss, 0)"
+    inputs:
+      payroll: { ref: "fed.2025.credits.actc.payroll_taxes" }
+      se_ded: { ref: "fed.2025.se.deduction" }
+      eic: { ref: "fed.2025.credits.eic.final" }
+      excess_ss: { ref: "fed.2025.credits.excess_ss.total" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
   - id: "fed.2025.credits.actc.final"
-    description: "Additional child tax credit: the unused CTC/ODC, limited to the per-child ceiling and the 15% earned-income phase-in (refundable; reported with payments)"
+    description: "Additional child tax credit: the unused CTC/ODC up to the per-child ceiling (line 17), limited to the 15% earned-income amount (line 20) or, with three or more qualifying children, the larger of that and the Part II-B amount (line 26). Refundable; reported with payments"
     form_line: "1040 Line 28"
     type: "formula"
-    expression: "min(min(unused, cap), phase_in)"
+    expression: "min(min(unused, cap), max(phase_in, part_iib * gate))"
     inputs:
       unused: { ref: "fed.2025.credits.actc.unused" }
       cap: { ref: "fed.2025.credits.actc.cap" }
       phase_in: { ref: "fed.2025.credits.actc.phase_in" }
+      part_iib: { ref: "fed.2025.credits.actc.part_iib" }
+      gate: { ref: "fed.2025.credits.actc.three_children" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.credits.actc.payroll_taxes_if_filled"
+    description: "Line 21 if every W-2 box left blank held the most it can: the entered taxes plus at most 6.2% of the wages on a W-2 whose box 4 is blank and 1.45% of the wages on a W-2 whose box 6 is empty (IRC 3101(a), (b)(1)), added before rounding and rounded once, as line 21 is. Read only by the blank-box check"
+    form_line: "Form 8812 Line 21 (blank-box check)"
+    type: "formula"
+    expression: "ss_primary + ss_spouse + medicare + wage_excess * rate - amt_withheld + se_excess * rate * half + wages4 * ss_rate + wages6 * medicare_rate"
+    inputs:
+      ss_primary: { ref: "input.w2.ss_withheld_primary" }
+      ss_spouse: { ref: "input.w2.ss_withheld_spouse" }
+      medicare: { ref: "input.w2.medicare_withheld" }
+      wage_excess: { ref: "fed.2025.addl_medicare.wage_excess" }
+      se_excess: { ref: "fed.2025.addl_medicare.se_excess" }
+      amt_withheld: { ref: "fed.2025.addl_medicare.withholding" }
+      rate: { literal: "0.009" }
+      half: { literal: "0.5" }
+      wages4: { ref: "input.w2.wages_missing_box_4" }
+      ss_rate: { literal: "0.062" }
+      wages6: { ref: "input.w2.wages_missing_box_6" }
+      medicare_rate: { literal: "0.0145" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 0
+
+  - id: "fed.2025.credits.actc.blank_box_effect"
+    description: "How much the additional child tax credit could rise if the W-2 boxes left blank were filled in: the credit figured with line 21 at the most the blank boxes allow, less the credit as entered. Above zero the return is refused until the boxes are entered"
+    form_line: "Form 8812 Line 21 (blank-box check)"
+    type: "formula"
+    expression: "max(min(min(unused, cap), max(phase_in, max(filled + se_ded - eic - excess_ss, 0) * gate)) - final, 0)"
+    inputs:
+      unused: { ref: "fed.2025.credits.actc.unused" }
+      cap: { ref: "fed.2025.credits.actc.cap" }
+      phase_in: { ref: "fed.2025.credits.actc.phase_in" }
+      filled: { ref: "fed.2025.credits.actc.payroll_taxes_if_filled" }
+      se_ded: { ref: "fed.2025.se.deduction" }
+      eic: { ref: "fed.2025.credits.eic.final" }
+      excess_ss: { ref: "fed.2025.credits.excess_ss.total" }
+      gate: { ref: "fed.2025.credits.actc.three_children" }
+      final: { ref: "fed.2025.credits.actc.final" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -2218,7 +2524,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.credits.edu.aotc_refundable"
-    description: "Refundable 40% of the AOTC (paid out even with zero tax); none for an unclaimed dependent under 24 (Form 8863 line 7)"
+    description: "Refundable 40% of the AOTC (paid out even with zero tax); none for a filer under 24 who meets the conditions in the Form 8863 line 7 instructions"
     form_line: "1040 Line 29"
     type: "formula"
     expression: "aotc * rate * allowed"
@@ -2230,7 +2536,7 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2025.credits.edu.aotc_nonrefundable"
-    description: "Nonrefundable 60% of the AOTC (joins the credit total)"
+    description: "Nonrefundable part of the AOTC: line 7 minus line 8, so all of it when the under-24 conditions bar the refundable part (joins the credit total)"
     form_line: "Form 8863 Line 9"
     type: "formula"
     expression: "aotc - refundable"
@@ -2253,13 +2559,14 @@ rules:
     rounding_precision: 2
 
   - id: "fed.2025.credits.edu.llc"
-    description: "Lifetime Learning Credit after MAGI phaseout (nonrefundable)"
+    description: "Lifetime Learning Credit after MAGI phaseout (nonrefundable); none when every filer lacks an SSN or ITIN and no dependent is entered, so no student has one (Form 8863 instructions, Who cannot claim a credit, item 5)"
     form_line: "Form 8863 Line 19"
     type: "formula"
-    expression: "tentative * ratio"
+    expression: "tentative * ratio * tin"
     inputs:
       tentative: { ref: "fed.2025.credits.edu.llc_tentative" }
       ratio: { ref: "fed.2025.credits.edu.ratio" }
+      tin: { ref: "input.flag.llc_student_tin" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
@@ -2324,12 +2631,16 @@ rules:
     key: { ref: "input.filing_status" }
 
   - id: "fed.2025.credits.care.persons_capped"
-    description: "Qualifying persons for dependent care, capped at 2 (expense limit does not grow past two)"
+    description: "Qualifying persons for dependent care, capped at 2 (expense limit does not grow past two). A filer who can be claimed as a dependent counts only disabled persons (IRC 21(b)(1)(B) and (C)) and children under the rule for divorced or separated parents or parents who live apart (IRC 21(e)(5))"
     form_line: "Form 2441 Line 2"
     type: "formula"
-    expression: "min(persons, cap)"
+    expression: "min(persons * (one - dep) + min(persons, disabled + custodial) * dep, cap)"
     inputs:
       persons: { ref: "input.care.qualifying_persons" }
+      disabled: { ref: "input.care.disabled_persons" }
+      custodial: { ref: "input.care.custodial_children" }
+      dep: { ref: "input.flag.dependent_filer" }
+      one: { literal: "1" }
       cap: { literal: "2" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
@@ -2345,14 +2656,36 @@ rules:
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 
+  - id: "fed.2025.credits.care.earned_primary"
+    description: "Your earned income for Form 2441: wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax (Schedule SE line 13)"
+    form_line: "Form 2441 Line 4"
+    type: "formula"
+    expression: "earned - se_ded"
+    inputs:
+      earned: { ref: "input.earned_income.primary" }
+      se_ded: { ref: "fed.2025.se.primary_deduction" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
+  - id: "fed.2025.credits.care.earned_spouse"
+    description: "Spouse's earned income for Form 2441: wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax (Schedule SE line 13)"
+    form_line: "Form 2441 Line 5"
+    type: "formula"
+    expression: "earned - se_ded"
+    inputs:
+      earned: { ref: "input.earned_income.spouse" }
+      se_ded: { ref: "fed.2025.se.spouse_deduction" }
+    rounding: "ROUND_HALF_UP"
+    rounding_precision: 2
+
   - id: "fed.2025.credits.care.earned_cap"
     description: "Earned income limit: taxpayer's earned income; for MFJ the smaller of the two spouses' (a no-income spouse zeroes the credit)"
     form_line: "Form 2441 Lines 4-5"
     type: "formula"
     expression: "primary * (one - mfj) + min(primary, spouse) * mfj"
     inputs:
-      primary: { ref: "input.earned_income.primary" }
-      spouse: { ref: "input.earned_income.spouse" }
+      primary: { ref: "fed.2025.credits.care.earned_primary" }
+      spouse: { ref: "fed.2025.credits.care.earned_spouse" }
       mfj: { ref: "fed.2025.credits.care.spouse_required" }
       one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
@@ -2417,13 +2750,11 @@ rules:
     description: "Credit for child and dependent care expenses (nonrefundable)"
     form_line: "Form 2441 Line 9"
     type: "formula"
-    expression: "expenses * rate * eligible * (one - dep)"
+    expression: "expenses * rate * eligible"
     inputs:
       expenses: { ref: "fed.2025.credits.care.eligible_expenses" }
       rate: { ref: "fed.2025.credits.care.rate" }
       eligible: { ref: "fed.2025.credits.care.eligible" }
-      dep: { ref: "input.flag.dependent_filer" }
-      one: { literal: "1" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 0
 

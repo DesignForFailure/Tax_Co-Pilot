@@ -24,7 +24,7 @@ $$$$$$$$╱______   __    __       ╱$$$$$$  │  ______          $$$$$$$  │$
             Tax year {{ run.tax_year }} {% if is_latest %}overview{% else %}record{% endif %}
         </h1>
         <p class="page-subtitle">
-            {{ run.filing_status.upper() }} return created {{ run.created_at }} with rule pack {{ run.rule_pack_version }}.
+            {{ run.filing_status.upper() }} return created {{ run.created_at }} with rule pack {{ run.rule_pack_version }}. A saved run keeps the figures of that pack version: after an update, calculate the return again to apply later fixes.
             The dashboard stays focused on outcomes; the full audit trail lives on a dedicated page.
         </p>
     </div>

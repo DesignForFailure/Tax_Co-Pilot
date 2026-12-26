@@ -42,6 +42,9 @@
 <div class="notice notice-error">
     <h2 class="heading-danger">Calculation Error</h2>
     <p>{{ error }}</p>
+    {% if posted %}
+    <p>Your entries are kept in the form below: correct them there and submit again. The browser's Back button can lose added W-2, 1099 and student rows.</p>
+    {% endif %}
 </div>
 {% endif %}
 
@@ -49,33 +52,39 @@
     <h2>Not Calculated: Check These by Hand</h2>
     <ul>
         <li>Capital gain distributions (1099-DIV box 2a) have no field.</li>
+        <li>Social Security and railroad retirement benefits (SSA-1099 and RRB-1099) have no field, here or in the CSV import: a return with benefits is figured without them, so the tax can be too low. Do not enter them under Other Income: only part of them is taxable.</li>
         <li>Foreign tax credit (1099-DIV box 7 and other foreign tax).</li>
         <li>Section 199A deduction (self-employment income and REIT dividends).</li>
         <li>Dependent care benefits (W-2 box 10) have no field.</li>
         <li>Alternative minimum tax.</li>
+        <li>Premium tax credit (Form 8962): advance payments shown on a Form 1095-A are not reconciled.</li>
+        <li>Foreign earned income exclusion (Form 2555).</li>
         <li>2021 earned income credit: you may elect to use your 2019 earned income if it is more than 2021's. That election is not offered here, so the credit can be too low.</li>
         <li>2021 earned income credit without a child: a specified student must be at least age 24. The age 18 rule for a former foster or homeless youth is not computed, so enter those cases by hand.</li>
-        <li>Dependent care credit when someone can claim you: the app gives none. A child under 13 normally counts only if you can claim the child. But if the child's parents are divorced, legally separated or lived apart for the last 6 months of the year, the child can still count for the parent the child lived with for more nights. A disabled qualifying person can still count too (Form 2441 instructions, Qualifying Person(s), item 3 and the special rule for children of divorced or separated parents or parents who live apart). In these cases figure Form 2441 by hand: the app's result can be too low.</li>
         <li>Self-employment tax: if W-2 Box 3 is left blank, Box 1 stands in for Social Security wages. Unreported tips (Form 4137), Form 8919 wages, railroad retirement pay, church employee income and the optional methods are not computed.</li>
-        <li>Refundable American opportunity credit: the under-24 test (Form 8863 line 7) is applied only when you mark that you can be claimed but nobody claims you, and then to every such filer under 24 not filing jointly, even one the test would not bar. Other filers under 24 are not tested.</li>
-        <li>Dependent's standard deduction: 1099-NEC income is not reduced by the deductible part of self-employment tax.</li>
-        <li>Taxable Social Security: the worksheet does not subtract military moving or reservist travel expenses.</li>
-        <li>IRA deduction, married filing separately with Social Security benefits and only your spouse covered by a workplace plan: Pub. 590-A Appendix B is not applied.</li>
-        <li>Schedule 8812 Part II-B (three or more children) is not computed.</li>
+        <li>Schedule 8812 Part II-B (additional child tax credit with three or more children) counts W-2 boxes 4 and 6 and half of the self-employment tax figured from 1099-NEC income. Not counted, so the credit can be too low: a hand-entered SE Tax Deduction, tax on unreported tips (Form 4137), on wages reported on Form 8919, uncollected tax shown in W-2 box 12 (codes A, B, M and N) and railroad retirement tax. A W-2 whose boxes 3 and 5 are left blank is taken to have Social Security and Medicare wages equal to box 1: if they are larger (for example with 401(k) contributions), enter boxes 3 to 6. A W-2 with 0 in box 4 and nothing in boxes 5 and 6 is taken to have no Medicare tax withheld.</li>
         <li>Kiddie tax (Form 8615).</li>
         <li>28% rate gain (collectibles and section 1202 gain).</li>
-        <li>Excess Social Security tax withheld by two or more employers.</li>
-        <li>Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero.</li>
+        <li>Unrecaptured section 1250 gain (1099-DIV box 2b; sale of depreciated real property).</li>
+        <li>Excess Social Security tax withheld by two or more employers (Schedule 3 line 11): the credit is not added to your payments. For 2022-2025 it is figured only for Schedule 8812 line 24.</li>
+        <li>Social Security for a married head of household living with a nonresident spouse uses the $25,000 base of Pub. 915; IRC 86(c)(1)(C) can be read as zero. The same base is used when the IRA deduction of such a filer with a workplace plan is figured.</li>
         <li>2021 recovery rebate: dependents are counted without an SSN or ATIN check (dependents without an SSN or ATIN do not qualify).</li>
-        <li>Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed, so those credits are not given.</li>
+        <li>Married filing separately: the separated spouse exceptions for the earned income and dependent care credits are not computed, so those credits are not given. If you claim the earned income credit by hand and have three or more children, also refigure Schedule 8812 Part II-B: line 24 subtracts that credit, so the additional child tax credit shown here can be too high.</li>
         <li>Head of household with a nonresident spouse: a child entered only under Other Dependents does not make you unmarried; enter an EIC child in its own field.</li>
-        <li>Dependent care credit: self-employment earned income is not reduced by the deductible part of self-employment tax (Form 2441), so the credit can be too high when that income is below the expense limit.</li>
-        <li>Lifetime learning credit: the student must have an SSN or ITIN (for 2022-2025, by the due date of the return, including extensions). The form does not ask who the student is, so this is not checked.</li>
+        <li>Education credits: the student must have an SSN or ITIN (a dependent student: an SSN, ITIN or ATIN) by the due date of the return, including extensions. The form does not ask who the student is or for a dependent's number. The lifetime learning credit is not given when every filer is marked 'None yet' and no dependents are entered; otherwise this is not checked, so leave out the expenses of a student without a number. A dependent student who is not a US citizen, national or resident alien has no field: Other Dependents would add the $500 credit.</li>
         <li>IRA deduction: there is no field for contributions to a self-employed retirement plan (SEP and similar), which also reduce compensation for the IRA limit, so the deduction can be too high when self-employment income is low.</li>
+        <li>IRA deduction on a joint return: the lower-paid spouse's limit also falls by the other spouse's Roth IRA contributions, which have no field, so the deduction can be too high when the couple's combined pay is low.</li>
+        <li>2023 IRA deduction of a filer covered by a workplace plan, on a joint or surviving spouse return: the phaseout uses 32.5% (37.5% from age 50), as in IRC 219(g)(2) and the Form 1040 instructions. Pub. 590-A (2023) prints 33% and 38% in its worksheets, which gives up to $100 more.</li>
+        <li>Dependent care credit on a joint return: a spouse who was a full-time student or not able to care for themselves is treated as earning at least $250 a month ($500 with two or more qualifying persons) (Form 2441 lines 4 and 5). This is not applied, so the credit can be too low, or zero when that spouse had no pay. On any return, nontaxable combat pay cannot be elected into earned income for this credit. Figure Form 2441 by hand in these cases.</li>
+        <li>A hand-entered SE Tax Deduction (used only when there is no 1099-NEC income): the self-employment income it belongs to is not counted as earned income and the deduction is not subtracted, so a dependent's standard deduction and the dependent care credit (Form 2441 lines 4 and 5) can be too low, and no self-employment tax is added. Enter the net profit as a 1099-NEC row instead.</li>
+        <li>Dependent's standard deduction: only W-2 wages and 1099-NEC income count as earned income. A taxable scholarship or fellowship grant not reported on a W-2 also counts (Standard Deduction Worksheet for Dependents) but has no field, so the deduction can be too low. Refigure that worksheet by hand.</li>
+        <li>Form 8863 line 7 (refundable American opportunity credit under age 24): the age is taken as entered. If you were born on January 1 you count as one year older at the end of the year (Form 8615 instructions): enter that age, or the refundable part can be denied.</li>
+        <li>Forms view: Form 1040 line 21 (total credits) is the total before each credit's limit worksheet, so it can be more than the tax on line 16. Line 22 and the refund are figured with the limit.</li>
+        <li>Custom rule pack variants: a custom variant keeps the rules it was copied with and does not get later fixes to the standard pack. The notices and this list describe the standard pack, so clone the standard pack again after an update. A copy made before packs 1.2.0 / 2.2.0 is refused for four kinds of return, whether or not its old rules would have given the same figure: an IRA contribution with a workplace plan and Social Security benefits, dependent care expenses of a filer who can be claimed, a lifetime learning credit amount when nobody on the return can be a student with a number, and an additional child tax credit with three or more children below Schedule 8812 line 17. Its other old results are not refused.</li>
     </ul>
 </div>
 
-<form method="POST" action="/calculate">
+<form method="POST" action="/calculate"{% if posted %} data-posted='{{ posted | tojson }}'{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
     <div class="card section-anchor" id="filing-information">
@@ -118,6 +127,7 @@
                     <option value="{{ pv.variant }}">{{ pv.custom_name or pv.variant }} ({{ pv.variant }}, v{{ pv.version }})</option>
                     {% endfor %}
                 </select>
+                <p class="field-hint">A custom variant keeps the rules it was copied with and does not get later fixes to the standard pack; the notices and the Not Calculated list describe the standard pack, so clone the standard pack again after an update.</p>
             </div>
         </div>
         <div class="form-row-3">
@@ -150,8 +160,9 @@
                     <div><label>Wages (Box 1)</label><input type="text" name="p_w2_0_wages" placeholder="85000"></div>
                     <div><label>Federal Withheld (Box 2)</label><input type="text" name="p_w2_0_federal_withheld" placeholder="12000"></div>
                 </div>
-                <div class="form-row">
+                <div class="form-row-3">
                     <div><label>Social Security Wages (Box 3)</label><input type="text" name="p_w2_0_ss_wages" placeholder="Blank = Box 1"></div>
+                    <div><label>Social Security Tax Withheld (Box 4)</label><input type="text" name="p_w2_0_ss_withheld" placeholder="5270"></div>
                     <div><label>Social Security Tips (Box 7)</label><input type="text" name="p_w2_0_ss_tips" placeholder="0"></div>
                 </div>
                 <div class="form-row">
@@ -207,7 +218,7 @@
         </div>
         <div class="form-row">
             <div><label><input type="checkbox" name="p_active" value="1"> Active duty military</label></div>
-            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
+            <div><label>Student in at least 5 months of the year? (saver's credit; 2021 credit without a child; refundable American opportunity credit at ages 19 to 23)</label><select name="p_student"><option value="">Not answered</option><option value="no">No, or less than half-time</option><option value="half">At least half-time, not full-time</option><option value="full">Full-time</option></select></div>
         </div>
         <div class="form-row-3">
             <div><label>Age at Year End</label><input type="number" name="p_age" min="0" max="130"></div>
@@ -215,7 +226,7 @@
             <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="p_savings" placeholder="0"></div>
         </div>
         <div class="form-row">
-            <div><label>Taxpayer ID Type</label><select name="p_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
+            <div><label>Taxpayer ID Type</label><select name="p_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select><p class="field-hint">Choose ITIN if one was applied for on or before the due date of the return (including extensions) and the IRS issues it from that application: it counts as issued on time (Schedule 8812 instructions; Pub. 970, chapter 2). None yet means no SSN or ITIN by that date.</p></div>
             <div><label>US Tax Residency</label><select name="p_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
         </div>
         <div><label>State of Legal Domicile (if different from residence)</label><input type="text" name="p_domicile" maxlength="2" placeholder="Two letters"></div>
@@ -293,7 +304,7 @@
             <div><label>Retirement Contributions (Saver's Credit)</label><input type="text" name="s_savings" placeholder="0"></div>
         </div>
         <div class="form-row">
-            <div><label>Taxpayer ID Type</label><select name="s_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select></div>
+            <div><label>Taxpayer ID Type</label><select name="s_tin"><option value="">Social Security number</option><option value="itin">ITIN</option><option value="none">None yet</option></select><p class="field-hint">Choose ITIN if one was applied for on or before the due date of the return (including extensions) and the IRS issues it from that application: it counts as issued on time (Schedule 8812 instructions; Pub. 970, chapter 2). None yet means no SSN or ITIN by that date.</p></div>
             <div><label>US Tax Residency</label><select name="s_residency"><option value="">Citizen or resident all year</option><option value="nonresident_alien">Nonresident alien</option><option value="dual_status">Dual-status</option></select></div>
         </div>
         <div><label>State of Legal Domicile (if different from residence)</label><input type="text" name="s_domicile" maxlength="2" placeholder="Two letters"></div>
@@ -358,7 +369,7 @@
         <div><label><input type="checkbox" name="lived_apart_6" value="1"> Head of household with a nonresident spouse: the spouse did not live in my home at any time in the last 6 months of the year</label></div>
         <div><label><input type="checkbox" name="claimed_dependent" value="1"> Someone can claim me as a dependent</label><p class="field-hint">Joint return. If you file jointly for any reason other than only getting back withheld or estimated tax, nobody can claim either of you, so clear the box and keep the dependents (Pub. 501, Joint Return Test). When the box is right, you cannot claim dependents: leave Qualifying Children and Other Dependents at 0, and enter a child who counts for the earned income credit in the EIC children field. For 2022-2025, leave this unticked if the person who could claim you is not required to file and either does not file or files only to get back withheld or estimated tax. Joint return with the earned income credit: neither spouse can be claimed as a dependent (Pub. 596). Leave this unticked there; if it is ticked, a return without a child gets no earned income credit.</p></div>
         <div><label><input type="checkbox" name="dependency_not_claimed" value="1"> ...but nobody actually claims me (education and saver's credits and student loan interest)</label></div>
-        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
+        <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). A foster parent counts only if an authorized placement agency or a court order placed you with them. (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
         <div><label><input type="checkbox" name="no_us_home" value="1"> My main home (and my spouse's, on a joint return) was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty: that counts as living in the US</label></div>
         <div><label>EIC children not counted in Qualifying Children under Dependents (age 17 or 18 for 2022-2025, age 18 for 2021; full-time students 19-23; or permanently disabled at any age). If you can claim one as a dependent, also count them in Other Dependents. If someone can claim you, count every EIC child here</label><input type="number" name="eic_only_children" value="0" min="0" max="20"></div>
         <div class="form-row-3">
@@ -379,11 +390,16 @@
             <div><label>Qualifying Persons for Dependent Care (Form 2441)</label><input type="number" name="care_persons" value="0" min="0" max="20"></div>
             <div><label>Dependent Care Expenses Paid</label><input type="text" name="care_expenses" placeholder="0"></div>
         </div>
+        <div class="form-row">
+            <div><label>Of those persons: disabled (needed only if someone can claim you)</label><input type="number" name="care_disabled_persons" value="0" min="0" max="20"></div>
+            <div><label>Of those persons: your children under the separated-parents rule (needed only if someone can claim you)</label><input type="number" name="care_custodial_children" value="0" min="0" max="20"></div>
+        </div>
+        <p class="field-hint">Fill in these two counts only if you ticked 'Someone can claim me as a dependent'. A person then counts for the dependent care credit only if counted in one of them; a child under 13 who is not under the separated-parents rule does not count, because you cannot claim the child. Disabled: your spouse, or a person you could claim as a dependent if nobody could claim you (their gross income, or a joint return they filed, does not matter), who was not physically or mentally able to care for themselves and lived with you for more than half the year. Not able to care for themselves means they could not dress, clean or feed themselves because of a physical or mental disability, or needed constant attention to keep them from injuring themselves or others; being unable to work is not enough. Separated-parents rule: your child who was under 13 or not able to care for themselves; who got over half of their support from parents who are divorced, legally separated, separated under a written agreement, or lived apart for the last 6 months of the year; who was in the custody of one or both parents for more than half the year; and who lived with you for more nights than with the other parent (with equal nights, the parent with the higher adjusted gross income). Count nobody twice, and enter care expenses only for the persons who count (Form 2441 instructions, Qualifying Person(s), items 2 and 3 and the special rule for children of divorced or separated parents or parents who live apart).</p>
     </div>
 
     <div class="card section-anchor" id="education">
         <h2>Education Credits (Form 8863)</h2>
-        <p class="text-dim text-sm u-mb-12">American Opportunity Credit: enter qualified expenses per eligible student (first 4 years of postsecondary education). Lifetime Learning: one combined amount per return.</p>
+        <p class="text-dim text-sm u-mb-12">American Opportunity Credit: enter qualified expenses per eligible student (first 4 years of postsecondary education). Lifetime Learning: one combined amount per return. The student must be you, your spouse on a joint return, or a dependent you claim and have counted under Dependents. Leave out the expenses of a student who had no SSN, ITIN or ATIN by the due date of the return (including extensions).</p>
         <div class="section-header">
             <h3>AOTC Students</h3>
             <button type="button" class="btn btn-sm btn-outline" data-add-row="edu">+ Add Student</button>
@@ -392,6 +408,12 @@
         <div class="form-row">
             <div><label>Lifetime Learning Expenses (per return)</label><input type="text" name="llc_expenses" placeholder="0"></div>
         </div>
+        <div class="section-header">
+            <h3>Under 24 and not filing jointly: refundable American opportunity credit (Form 8863 line 7)</h3>
+        </div>
+        <p class="text-dim text-sm u-mb-12">Answer these only if you claim the American opportunity credit, were under 24 at the end of the year and are not filing a joint return. The app also uses your Age at Year End and, at ages 19 to 23, your Student answer (Full-time: enrolled full-time during any part of 5 calendar months, or in a full-time on-farm training course). If you were under 18, or 18 to 23 with earned income under half of your support (and, from 19, a full-time student), and a parent was alive, and the return is not joint, none of the credit is refunded: all of it can only reduce your tax. Born on January 1? You count as one year older at the end of the year (Form 8615 instructions, "Certain January 1 birthdays"), so enter that age under Age at Year End.</p>
+        <div><label>Was your earned income less than half of your support? Needed at ages 18 to 23</label><select name="aotc_support"><option value="">Not answered</option><option value="no">No, half or more</option><option value="yes">Yes, less than half</option></select><p class="field-hint">Earned income: wages, salaries, professional fees and other pay for work you actually did, including the part of a scholarship or fellowship that is pay for teaching, research or other services required to get it. Pay from a corporation counts only up to a reasonable allowance for your work, not any part that is really a distribution of its earnings or profits. In a business where both your work and capital produce the income, count a reasonable allowance for your work, at most 30% of your share of the net profit after the deduction for one-half of self-employment tax; if capital is not a factor, the 30% limit does not apply. Support: food, shelter, clothing, medical and dental care, education and the like, from you, your parents and anyone else, at what was paid for it (fair market value for lodging or property). A scholarship is not support if you were a full-time student.</p></div>
+        <div><label>Was at least one of your parents alive at the end of the year? Needed under age 24</label><select name="aotc_parent_alive"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
     </div>
 
     <div class="card section-anchor" id="payments">

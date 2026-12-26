@@ -14,7 +14,7 @@ from app.engine.calculator import CalculationEngine
 from app.engine.rule_loader import RulePack
 from app.engine.scenario_checks import result_notices
 from app.engine.whatif import WhatIfEngine
-from app.models.domain import ReturnRun
+from app.models.domain import FilingStatus, ReturnRun
 from app.route_helpers.csrf import get_csrf_token, verify_csrf
 from app.route_helpers.db_state import (
     database_error_response,
@@ -23,7 +23,11 @@ from app.route_helpers.db_state import (
     load_run_from_row,
     locked_database_response,
 )
-from app.route_helpers.form_parsing import form_str, parse_tax_input_from_form
+from app.route_helpers.form_parsing import (
+    form_str,
+    parse_tax_input_from_form,
+    posted_form_values,
+)
 from app.route_helpers.pack_cache import (
     available_states_by_year,
     available_years,
@@ -187,6 +191,9 @@ async def calculate_submit(request: Request) -> Response:
                 "default_filing": str(fd.get("filing_status", "")),
                 "pack_variants": list_rule_packs(),
                 "error": public_value_error(exc),
+                # A refusal must not cost the user the whole return: forms.js
+                # refills the form, added rows included, from these values.
+                "posted": posted_form_values(fd),
             },
             status_code=400,
         )
@@ -217,6 +224,9 @@ async def whatif_submit(request: Request) -> Response:
         "csrf": csrf,
         "available_years": available_years,
         "selected_year": selected_year,
+        # The form is shown again under the result as well as after a
+        # refusal; forms.js refills it, added rows included, from these.
+        "posted": posted_form_values(fd),
     }
     scenario = str(fd.get("scenario", "filing_status") or "filing_status")
     context["selected_scenario"] = scenario
@@ -226,9 +236,14 @@ async def whatif_submit(request: Request) -> Response:
         engine = WhatIfEngine(get_federal_pack(inputs.tax_year))
         if scenario == "combat_pay_election":
             context["comparison"] = engine.compare_combat_pay_election(inputs)
+            notice_inputs = inputs
         else:
             context["comparison"] = engine.compare_filing_status(inputs)
-        context["notices"] = result_notices(inputs)
+            # This comparison ignores the posted status and runs a joint
+            # return, so the notices must describe that return: a notice
+            # worked from the posted status can contradict the joint figure.
+            notice_inputs = inputs.model_copy(update={"filing_status": FilingStatus.MFJ})
+        context["notices"] = result_notices(notice_inputs)
         context["selected_year"] = inputs.tax_year
     except ValueError as exc:
         context["error"] = public_value_error(exc)

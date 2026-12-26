@@ -87,7 +87,9 @@ class W2Data(BaseModel):
     # None = left blank, which is not the same as a printed zero (a job outside
     # Social Security): Box 1 then stands in for boxes 3 and 7.
     social_security_wages: Decimal | None = None  # Box 3
-    social_security_tax: Decimal = Decimal("0")  # Box 4
+    # None = left blank, which is not the same as a printed zero (a job outside
+    # Social Security): Schedule 8812 Part II-B cannot be figured from a blank.
+    social_security_tax: Decimal | None = None  # Box 4
     medicare_wages: Decimal = Decimal("0")  # Box 5
     medicare_tax: Decimal = Decimal("0")  # Box 6
     tips: Decimal | None = None  # Box 7
@@ -197,7 +199,8 @@ class Taxpayer(BaseModel):
     # None = not stated; age tests are then assumed met (except as implied by
     # is_65_or_older).
     age_at_year_end: int | None = Field(default=None, ge=0, le=130)
-    # None = not answered. Used by the saver's credit and the 2021 childless EIC.
+    # None = not answered. Used by the saver's credit, the 2021 childless EIC and
+    # Form 8863 line 7.
     student_status: StudentStatus | None = None
     # Active participant in an employer retirement plan (W-2 box 13). None =
     # follow is_active_duty_military.
@@ -250,6 +253,10 @@ class TaxReturnInput(BaseModel):
     llc_expenses: Decimal = Decimal("0")
     dependent_care_expenses: Decimal = Decimal("0")
     dependent_care_qualifying_persons: int = 0
+    # Counted within dependent_care_qualifying_persons. Only these still count for
+    # a filer who can be claimed as a dependent (IRC 21(b)(1)(B), (C) and 21(e)(5)).
+    dependent_care_disabled_persons: int = Field(default=0, ge=0)
+    dependent_care_custodial_children: int = Field(default=0, ge=0)
     nyc_full_year_resident: bool = False
     yonkers_full_year_resident: bool = False
     ca_renter: bool = False
@@ -269,6 +276,10 @@ class TaxReturnInput(BaseModel):
     # For a claimable filer with a child: are they a qualifying child of another
     # taxpayer (Pub. 596 Rule 10)? None = not answered.
     qualifying_child_of_another: bool | None = None
+    # Form 8863 line 7 (refundable American opportunity credit; a filer under 24
+    # who is not filing jointly). None = not answered.
+    earned_income_under_half_support: bool | None = None  # question 5
+    parent_alive_at_year_end: bool | None = None  # question 6
     # 2021 (American Rescue Plan). qualifying_children for 2021 includes
     # 17-year-olds. None = not stated, which the 2021 calculation refuses.
     # Children who count for the EIC but not the child tax credit (students
@@ -314,6 +325,76 @@ class TaxReturnInput(BaseModel):
     def total_medicare_withheld(self) -> Decimal:
         """W-2 Box 6 total (regular 1.45% plus any 0.9% surtax withheld)."""
         return sum((w.medicare_tax for tp in self.taxpayers for w in tp.w2s), Decimal("0"))
+
+    def social_security_withheld_for(self, role: TaxpayerRole) -> Decimal:
+        """One person's W-2 Box 4 total (Schedule 3 line 11 is figured per person)."""
+        return sum(self._box_4_amounts(role), Decimal("0"))
+
+    def largest_social_security_withheld_for(self, role: TaxpayerRole) -> Decimal:
+        """The most any single W-2 of one person shows in Box 4."""
+        return max(self._box_4_amounts(role), default=Decimal("0"))
+
+    def _box_4_amounts(self, role: TaxpayerRole) -> list[Decimal]:
+        return [
+            w.social_security_tax or Decimal("0")
+            for tp in self.taxpayers
+            if tp.role == role
+            for w in tp.w2s
+        ]
+
+    def wages_missing_box_4(self) -> Decimal:
+        """Wages on W-2s whose Box 4 is blank: Social Security tax may have been withheld.
+
+        Box 4 is the tax on boxes 3 and 7, so an entered Box 3 (a typed 0
+        included) settles the base. Only a blank Box 3 leaves the larger of
+        Box 1 and Box 5 to stand in for it.
+        """
+        return sum(
+            (
+                self._payroll_wage_base(w)
+                if w.social_security_wages is None
+                else w.social_security_wages + (w.tips or Decimal("0"))
+                for tp in self.taxpayers
+                for w in tp.w2s
+                if w.social_security_tax is None
+            ),
+            Decimal("0"),
+        )
+
+    def wages_missing_box_6(self) -> Decimal:
+        """Wages on W-2s whose Box 6 is empty although the W-2 points to Medicare tax.
+
+        Box 6 has no blank state, so an empty one counts as not entered when Box 4
+        is blank too, when Box 4 holds an amount, or when Medicare wages were
+        entered. A W-2 with 0 typed in Box 4 and nothing in boxes 5 and 6 is taken
+        to have no Medicare tax withheld.
+        """
+        zero = Decimal("0")
+        total = zero
+        for tp in self.taxpayers:
+            for w in tp.w2s:
+                box_4 = w.social_security_tax
+                # Medicare wages always include Social Security wages, and Box 6 is
+                # 1.45% of Box 5: either one beside an empty Box 6 means Box 6 was
+                # not entered.
+                if w.medicare_tax == 0 and (box_4 is None or box_4 > 0 or w.medicare_wages > 0):
+                    total += self._payroll_wage_base(w)
+        return total
+
+    @staticmethod
+    def _payroll_wage_base(w: W2Data) -> Decimal:
+        """The most one W-2's wages subject to Social Security or Medicare tax can be.
+
+        The larger of its Social Security wages and tips (boxes 3 and 7) and its
+        Medicare wages (Box 5), with Box 1 standing in for a blank box.
+        """
+        ss_wages = (
+            w.wages
+            if w.social_security_wages is None
+            else w.social_security_wages + (w.tips or Decimal("0"))
+        )
+        medicare_wages = w.medicare_wages if w.medicare_wages > 0 else w.wages
+        return max(ss_wages, medicare_wages)
 
     def total_interest(self) -> Decimal:
         return sum(
@@ -411,8 +492,8 @@ class TaxReturnInput(BaseModel):
     def earned_income_primary(self) -> Decimal:
         """Primary taxpayer's earned income: wages + 1099-NEC compensation.
 
-        Form 2441 also subtracts the half-SE-tax deduction; that is not done
-        here (documented simplification).
+        Before the deduction for one-half of self-employment tax; the federal
+        packs subtract each person's own (Form 2441 lines 4 and 5).
         """
         return self._earned_income_for_role(TaxpayerRole.PRIMARY)
 

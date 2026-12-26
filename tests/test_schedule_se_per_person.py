@@ -29,10 +29,9 @@ from typing import Any
 import pytest
 from starlette.datastructures import FormData
 
-from app.engine.calculator import CalculationEngine
 from app.engine.scenario_checks import UnsupportedScenarioError, result_notices
 from app.engine.whatif import WhatIfEngine
-from app.models.domain import Form1099NECData, StudentStatus, W2Data
+from app.models.domain import Form1099NECData, W2Data
 from app.route_helpers.form_parsing import parse_tax_input_from_form
 from app.services.csv_import import import_csv
 from tests.test_historical_federal import PACKS, make, values
@@ -144,6 +143,60 @@ def test_what_if_separate_returns_keep_the_spouse_schedule_se() -> None:
     assert result.scenario_b.refund_or_owed == alone["refund_or_owed"] + wages["refund_or_owed"]
 
 
+# The comparison is decided by the refund or amount owed, not by the tax after
+# nonrefundable credits, which leaves out Form 8959. 2024, wages 195,003 and
+# 118,004, nothing withheld.
+# Joint: 313,007 - 29,200 = 283,807; 2,320 + 8,532 + 23,485 + 24% x 82,757 =
+# 54,198.68, so 54,199. Additional Medicare Tax (313,007 - 250,000) x 0.9% =
+# 567. Owed 54,766.
+# Separate: 180,403 -> 1,160 + 4,266 + 11,742.50 + 24% x 79,878 = 36,339.22,
+# so 36,339; 103,404 -> 17,168.50 + 24% x 2,879 = 17,859.46, so 17,859; total
+# 54,198, one dollar under the joint tax only because each return rounds on
+# its own. Additional Medicare Tax (195,003 - 125,000) x 0.9% = 630 on the
+# first return, none on the second. Owed 54,828.
+# The joint return is better by 62. The tax difference alone recommended
+# separate returns, "improving the outcome by" 1.
+def test_what_if_recommends_by_the_amount_owed_not_the_tax() -> None:
+    joint = make(
+        2024,
+        "mfj",
+        195003,
+        spouse={"w2s": [W2Data(wages=Decimal(118004))]},
+        community_income_allocated=True,
+    )
+    result = WhatIfEngine(PACKS[2024]).compare_filing_status(joint)
+    assert result.scenario_a.total_tax == 54199
+    assert result.scenario_b.total_tax == 54198
+    assert result.scenario_a.refund_or_owed == -54766
+    assert result.scenario_b.refund_or_owed == -54828
+    assert result.recommendation == "mfj"
+    assert result.savings == 62
+
+
+# Separate returns are still recommended when they leave less to pay. 2024,
+# wages 50,000 and 22,000; the second spouse put 2,000 into a retirement plan.
+# Joint: 72,000 - 29,200 = 42,800, Tax Table 4,675; saver's credit 10% x 2,000
+# = 200 (AGI over 50,000, up to 76,500). Owed 4,475.
+# Separate: 35,400 -> Tax Table 4,019; 7,400 -> Tax Table 743, less a saver's
+# credit of 50% x 2,000 (AGI up to 23,000) limited to that tax. Owed 4,019.
+def test_what_if_recommends_separate_returns_when_they_owe_less() -> None:
+    joint = make(
+        2024,
+        "mfj",
+        50000,
+        spouse={
+            "w2s": [W2Data(wages=Decimal(22000))],
+            "retirement_savings_contributions": Decimal(2000),
+        },
+        community_income_allocated=True,
+    )
+    result = WhatIfEngine(PACKS[2024]).compare_filing_status(joint)
+    assert result.scenario_a.refund_or_owed == -4475
+    assert result.scenario_b.refund_or_owed == -4019
+    assert result.recommendation == "mfs"
+    assert result.savings == 456
+
+
 # ─── Entering boxes 3 and 7 ──────────────────────────────────
 
 
@@ -249,16 +302,6 @@ def test_message_gives_the_non_filer_exception_only_from_2022() -> None:
     assert "not required to file" not in message(2021)
 
 
-def test_care_credit_notice_for_a_claimable_filer() -> None:
-    care: dict[str, Any] = {
-        "dependent_care_expenses": Decimal(1000),
-        "dependent_care_qualifying_persons": 1,
-    }
-    claimable = make(2024, "single", 30000, can_be_claimed_as_dependent=True, **care)
-    assert any("under 13" in text for text in result_notices(claimable))
-    assert not any("under 13" in text for text in result_notices(make(2024, "single", 1, **care)))
-
-
 def test_closed_gaps_are_no_longer_listed() -> None:
     for path in (PAGES / "calculate.html", Path("ROADMAP.md")):
         text = path.read_text()
@@ -340,88 +383,6 @@ def test_claimed_dependent_hint_covers_the_joint_return() -> None:
     assert "When the box is right, you cannot claim dependents" in hint
 
 
-# Form 2441 instructions, Qualifying Person(s), item 3: a disabled person still
-# counts when the only bar to claiming them is that the filer can be claimed.
-# The packs give no care credit to such a filer, so the texts must say so.
-@pytest.mark.parametrize("year", YEARS)
-@pytest.mark.parametrize("unclaimed", [False, True])
-def test_claimable_filer_gets_no_care_credit_and_is_told(year: int, unclaimed: bool) -> None:
-    inputs = make(
-        year,
-        "single",
-        60000,
-        can_be_claimed_as_dependent=True,
-        dependency_not_claimed=unclaimed,
-        dependent_care_expenses=Decimal(3000),
-        dependent_care_qualifying_persons=1,
-    )
-    assert values(inputs)["credits.care.final"] == 0
-    (notice,) = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
-    for part in (
-        "the app gives none to a filer who can be claimed",
-        "child under 13",
-        "disabled qualifying person can still count",
-        "lived apart for the last 6 months",
-        "Form 2441 instructions, Qualifying Person(s), item 3",
-        "by hand",
-        "can be too low",
-    ):
-        assert part in notice, part
-
-
-@pytest.mark.parametrize("path", [PAGES / "calculate.html", Path("ROADMAP.md")])
-def test_listed_care_limit_says_no_credit_is_given(path: Path) -> None:
-    (line,) = [
-        x
-        for x in path.read_text().splitlines()
-        if "Dependent care credit" in x and ("can be claimed" in x or "can claim you" in x)
-    ]
-    for part in (
-        "child under 13",
-        "lived apart for the last 6 months",
-        "disabled qualifying person",
-        "item 3",
-        "by hand",
-        "too low",
-    ):
-        assert part in line, part
-    assert "none is given" in line or "the app gives none" in line
-
-
-# Form 2441 instructions, special rule for children of divorced or separated
-# parents or parents who live apart (IRC 21(e)(5)): the custodial parent's child
-# can count although the parent cannot claim them. The packs still give nothing.
-def test_care_notice_names_parents_living_apart() -> None:
-    primary = {
-        "age_at_year_end": 22,
-        "student_status": StudentStatus.FULL_TIME,
-        "w2s": [W2Data(wages=Decimal(30000), federal_withheld=Decimal(1500))],
-    }
-    inputs = make(
-        2024,
-        "hoh",
-        primary=primary,
-        can_be_claimed_as_dependent=True,
-        eic_only_children=1,
-        dependent_care_expenses=Decimal(3000),
-        dependent_care_qualifying_persons=1,
-    )
-    run = CalculationEngine(PACKS[2024], inputs).run()
-    assert run.output.dependent_care_credit == 0
-    assert run.output.refund_or_owed == 3733
-    (notice,) = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
-    assert "lived apart for the last 6 months of the year" in notice
-    assert "the parent the child lived with for more nights" in notice
-    assert "That is right for a child under 13" not in notice
-
-
-OLDER_CARE_NOTICE = (
-    "Dependent care credit: self-employment income is not reduced here by the deductible "
-    "part of self-employment tax (Form 2441), so the credit can be too high when that "
-    "income is below the expense limit. Check it by hand."
-)
-
-
 @pytest.mark.parametrize("claimable", [True, False])
 def test_care_notices_do_not_clash(claimable: bool) -> None:
     inputs = make(
@@ -435,8 +396,10 @@ def test_care_notices_do_not_clash(claimable: bool) -> None:
     )
     care = [n for n in result_notices(inputs) if n.startswith("Dependent care credit")]
     if claimable:
+        # No counts: a new calculation is refused, so only a saved run gets here.
         (notice,) = care
-        assert "the app gives none" in notice
+        assert "calculated before the app asked" in notice
         assert "can be too high" not in notice
     else:
-        assert care == [OLDER_CARE_NOTICE]
+        # Form 2441 earned income is net of the SE tax deduction: no notice is due.
+        assert care == []

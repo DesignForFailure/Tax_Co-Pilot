@@ -37,6 +37,7 @@ Future improvements:
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -125,23 +126,43 @@ class CalculationEngine:
         self.traces: list[TraceNode] = []
         self._filing_status: str = inputs.filing_status.value
         self._evaluating: list[str] = []
+        self._fixed: dict[str, Decimal] = {}
 
-    def evaluate(self) -> None:
+    def evaluate(self, fixed: Mapping[str, Decimal] | None = None) -> None:
         """Resolve inputs and evaluate every rule, without sealing a run.
 
         Useful for exercising rule mechanics against partial packs; a full
         return must go through run(), which enforces headline outputs.
+
+        ``fixed`` holds values that stand in for rules or inputs of the same
+        id: such a rule is not evaluated and leaves no trace, and every rule
+        that reads it sees the given value. A what-if uses it to follow one
+        changed amount through the rest of the pack.
         """
+        self._fixed = dict(fixed or {})
         self._resolve_inputs()
+        self.resolved.update(self._fixed)
         for rule_id in self.rp.rule_order:
             self._evaluate_rule(self.rp.rules[rule_id])
+
+    def evaluated_with(self, changed: Mapping[str, Decimal]) -> Mapping[str, Decimal]:
+        """Every resolved value of the same return with ``changed`` values fixed too.
+
+        A second engine does the work, so this one's values and trace stay as
+        they are. Checks use it to see whether an unanswered question matters.
+        """
+        other = CalculationEngine(self.rp, self.inputs)
+        other.evaluate({**self._fixed, **changed})
+        return other.resolved
 
     def run(self) -> ReturnRun:
         check_supported_scenario(self.inputs, self.rp.tax_year)
         self.evaluate()
 
         yr = self.rp.tax_year
-        check_computed_scenario(self.inputs, self.rp.tax_year, self.resolved)
+        check_computed_scenario(
+            self.inputs, self.rp.tax_year, self.resolved, self.evaluated_with
+        )
 
         # Headline outputs must exist: silently defaulting them to $0 would
         # seal a run reporting zero tax/refund whenever a custom pack renames
@@ -391,6 +412,14 @@ class CalculationEngine:
             self.resolved[f"input.w2.ss_wages_{person}"] = self.inputs.social_security_wages_for(
                 person
             )
+            self.resolved[f"input.w2.ss_withheld_{person}"] = (
+                self.inputs.social_security_withheld_for(person)
+            )
+            self.resolved[f"input.w2.ss_withheld_largest_{person}"] = (
+                self.inputs.largest_social_security_withheld_for(person)
+            )
+        self.resolved["input.w2.wages_missing_box_4"] = self.inputs.wages_missing_box_4()
+        self.resolved["input.w2.wages_missing_box_6"] = self.inputs.wages_missing_box_6()
         self.resolved["input.ssa.total_benefits"] = self.inputs.total_social_security_benefits()
         self.resolved["input.other_income"] = self.inputs.other_income
         self.resolved["input.adjustments.student_loan_interest"] = (
@@ -446,6 +475,12 @@ class CalculationEngine:
         self.resolved["input.care.expenses"] = self.inputs.dependent_care_expenses
         self.resolved["input.care.qualifying_persons"] = Decimal(
             self.inputs.dependent_care_qualifying_persons
+        )
+        self.resolved["input.care.disabled_persons"] = Decimal(
+            self.inputs.dependent_care_disabled_persons
+        )
+        self.resolved["input.care.custodial_children"] = Decimal(
+            self.inputs.dependent_care_custodial_children
         )
         self.resolved["input.earned_income.primary"] = self.inputs.earned_income_primary()
         self.resolved["input.earned_income.spouse"] = self.inputs.earned_income_spouse()
