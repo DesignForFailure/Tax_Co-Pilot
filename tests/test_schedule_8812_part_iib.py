@@ -409,6 +409,34 @@ def test_wages_missing_each_box_are_totalled_separately() -> None:
     # The larger of boxes 3 + 7 and box 5, box 1 standing in for a blank one.
     assert missing(_w2("1000", None, "0", "3000", "2000")) == (3000, 3000)
     assert missing(_w2("1000", None, "0", None, "2000"), _w2("500", "31.00")) == (2000, 2500)
+    # Box 4 is the tax on boxes 3 and 7: once box 3 is entered, box 5 says
+    # nothing more about a blank box 4. Box 6 keeps the larger base.
+    assert missing(_w2("1000", None, "0", "500", "2000")) == (500, 2000)
+    assert missing(_w2("3000", None, "43.50", "0", "3000")) == (0, 0)
+    tipped = W2Data(
+        wages=Decimal("1500"), social_security_wages=Decimal("1000"), tips=Decimal("200")
+    )
+    assert missing(tipped) == (1200, 1500)
+
+
+@pytest.mark.parametrize("year", YEARS)
+def test_blank_box_4_beside_a_typed_zero_in_box_3_can_only_be_zero(year: int) -> None:
+    """Box 1 3,000, box 3 a typed 0, box 5 3,000, box 6 43.50, box 4 blank.
+
+    No Social Security wages, so no Social Security tax: box 4 is 0 whether typed
+    or not. Line 20 = 15% x 500 = 75; line 21 = 43.50, rounded 44; credit 75.
+    """
+    blank = values(_family(year, "mfs", _w2("3000", None, "43.50", "0", "3000")))
+    assert blank["credits.actc.blank_box_effect"] == 0
+    assert blank["credits.actc.final"] == 75
+    typed = values(_family(year, "mfs", _w2("3000", "0", "43.50", "0", "3000")))
+    assert typed["credits.actc.final"] == 75
+    # Box 3 = 3,000 instead: box 4 could be 186, and 186 + 43.50 is above 75.
+    with pytest.raises(UnsupportedScenarioError, match="boxes 4 and 6"):
+        values(_family(year, "mfs", _w2("3000", None, "43.50", "3000", "3000")))
+    # Box 3 blank: box 1 stands in for it, so the same refusal.
+    with pytest.raises(UnsupportedScenarioError, match="boxes 4 and 6"):
+        values(_family(year, "mfs", _w2("3000", None, "43.50", None, "3000")))
 
 
 # ─── Line labels in the audit trace ──────────────────────────

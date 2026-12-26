@@ -13,7 +13,13 @@ from pathlib import Path
 import pytest
 
 from app.engine.scenario_checks import UnsupportedScenarioError, check_computed_scenario
-from app.models.domain import AdjustmentsData, Form1099INTData, Form1099SSAData, W2Data
+from app.models.domain import (
+    AdjustmentsData,
+    Form1099INTData,
+    Form1099NECData,
+    Form1099SSAData,
+    W2Data,
+)
 from tests.test_historical_federal import YEARS, make, values
 
 LIMIT = {2021: 6000, 2022: 6000, 2023: 6500, 2024: 7000, 2025: 7000}
@@ -502,6 +508,225 @@ def test_blank_age_is_asked_only_where_it_matters() -> None:
     assert joint(7000)["adjustments.ira_spouse"] == 2000
     with pytest.raises(UnsupportedScenarioError, match="enter the age"):
         joint(8000)
+
+
+# The age matters whenever it changes what either spouse deducts, also when the
+# total stays the same: wages 9,000 / 0, both pay 8,000, nobody covered. Under
+# 50 the filer deducts 7,000 and the spouse 9,000 - 7,000 = 2,000; from 50 it
+# is 8,000 and 1,000.
+def test_blank_age_is_asked_when_it_moves_the_deduction_between_spouses() -> None:
+    def joint(age: int | None) -> dict[str, Decimal]:
+        return values(
+            make(2024, "mfj", primary=_person(9000, 0, age_at_year_end=age),
+                 spouse={"age_at_year_end": 60}, adjustments=_ira(8000, 8000))
+        )
+
+    assert [joint(49)[k] for k in ("adjustments.ira_primary", "adjustments.ira_spouse")] == [
+        7000, 2000]
+    assert [joint(50)[k] for k in ("adjustments.ira_primary", "adjustments.ira_spouse")] == [
+        8000, 1000]
+    with pytest.raises(UnsupportedScenarioError, match="enter the age"):
+        joint(None)
+
+
+# 2022 joint, both covered. Filer: age blank, wages 2,432, interest 126,567,
+# pays 6,999; spouse 64, no pay, pays 5,999; educator expenses 258. Modified AGI
+# 128,741 is 259 under the 129,000 ceiling: 259 / 20,000 of 6,000 is 77.70 and
+# of 7,000 is 90.65, both rounded up to the next $10 and both under $200, so
+# $200 at any age. The spouse's line 5 is 0 + 2,432 - 2,432 = 0.
+def test_blank_age_is_not_asked_at_the_200_dollar_floor() -> None:
+    def joint(age: int | None) -> dict[str, Decimal]:
+        filer = _person(2432, 0, covered_by_retirement_plan=True, age_at_year_end=age)
+        filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("126567"))]
+        spouse: dict[str, object] = {"covered_by_retirement_plan": True, "age_at_year_end": 64}
+        adjustments = _ira(6999, 5999)
+        adjustments.educator_expenses = Decimal("258")
+        return values(make(2022, "mfj", primary=filer, spouse=spouse, adjustments=adjustments))
+
+    for age in (49, 50, None):
+        got = joint(age)
+        assert got["adjustments.ira_magi"] == 128741
+        assert got["adjustments.ira_primary"] == 200
+        assert got["adjustments.ira_spouse"] == 0
+        assert got["adjustments.ira"] == 200
+        assert got["agi.total"] == 128541
+
+
+# Without a way to figure the return again at age 50 the blank age cannot be
+# shown to be harmless, so it is asked for.
+def test_blank_age_is_asked_when_the_other_age_cannot_be_checked() -> None:
+    inputs = make(2024, primary=_person(3000, 0, age_at_year_end=None), adjustments=_ira(7000))
+    resolved = {"fed.2024.adjustments.ira": Decimal("3000")}
+    with pytest.raises(UnsupportedScenarioError, match="enter the age"):
+        check_computed_scenario(inputs, 2024, resolved)
+    check_computed_scenario(inputs, 2024, resolved, lambda fixed: resolved)
+    # No contribution, no deduction for an age to change.
+    inputs.adjustments = _ira(0)
+    check_computed_scenario(inputs, 2024, resolved)
+
+
+# ── Self-employment losses ──────────────────────────────────
+#
+# Pub. 590-A, What Is Compensation: "If you have a net loss from
+# self-employment, don't subtract the loss from your salaries or wages when
+# figuring your total compensation." A negative 1099-NEC total can only be
+# entered through the engine; the pages and the CSV import reject it.
+
+
+def _loss(amount: int) -> list[Form1099NECData]:
+    return [Form1099NECData(nonemployee_compensation=Decimal(-amount))]
+
+
+# 2024 joint, both 40, nobody covered. Filer: wages 60,000, 1099-NEC -55,000,
+# interest 40,000, pays 7,000. Spouse: wages 4,000. The filer's compensation is
+# the 60,000 of wages, so 7,000 is deductible. AGI 60,000 + 4,000 + 40,000 -
+# 55,000 - 7,000 = 42,000; taxable 12,800; Tax Table 1,283.
+def test_joint_loss_is_not_subtracted_from_that_spouses_wages() -> None:
+    filer = _person(60000, 0, covered_by_retirement_plan=False, form_1099_necs=_loss(55000))
+    filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("40000"))]
+    spouse = _person(4000, 0, covered_by_retirement_plan=False)
+    got = values(make(2024, "mfj", primary=filer, spouse=spouse, adjustments=_ira(7000)))
+    assert got["adjustments.ira_primary_comp"] == 60000
+    assert got["adjustments.ira_primary_line5"] == 60000
+    assert got["adjustments.ira_compensation"] == 64000
+    assert got["adjustments.ira"] == 7000
+    assert got["agi.total"] == 42000
+    assert got["taxable_income"] == 12800
+    assert got["tax.brackets"] == 1283
+
+
+# 2024 joint. Filer: wages 1,000, pays 500. Spouse: wages 10,059, 1099-NEC
+# -5,129, pays 5,430. Interest 60,000. The spouse's compensation is 10,059, so
+# both deduct in full: 5,930. AGI 1,000 + 10,059 - 5,129 + 60,000 - 5,930.
+def test_joint_loss_of_the_spouse_who_contributes() -> None:
+    filer = _person(1000, 0, covered_by_retirement_plan=False)
+    filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("60000"))]
+    spouse = _person(10059, 0, covered_by_retirement_plan=False, form_1099_necs=_loss(5129))
+    got = values(make(2024, "mfj", primary=filer, spouse=spouse, adjustments=_ira(500, 5430)))
+    assert got["adjustments.ira_spouse_comp"] == 10059
+    assert got["adjustments.ira_primary"] == 500
+    assert got["adjustments.ira_spouse"] == 5430
+    assert got["adjustments.ira"] == 5930
+    assert got["agi.total"] == 60000
+
+
+# One spouse's loss does not reduce the other's compensation either: filer
+# 1099-NEC 20,000 (Schedule SE: 18,470 x 15.3% = 2,826, half 1,413), spouse
+# 1099-NEC -25,000, both pay 7,000. The filer has 20,000 - 1,413 = 18,587 and
+# the spouse 0 + 18,587 less the filer's contribution up to the year's limit.
+@pytest.mark.parametrize("year", YEARS)
+def test_a_loss_is_floored_per_person_not_for_the_couple(year: int) -> None:
+    filer: dict[str, object] = {
+        "covered_by_retirement_plan": False,
+        "form_1099_necs": [Form1099NECData(nonemployee_compensation=Decimal("20000"))],
+        "form_1099_ints": [Form1099INTData(interest_income=Decimal("50000"))],
+    }
+    spouse: dict[str, object] = {
+        "covered_by_retirement_plan": False, "form_1099_necs": _loss(25000)
+    }
+    got = values(make(year, "mfj", primary=filer, spouse=spouse, adjustments=_ira(7000, 7000)))
+    limit = min(7000, LIMIT[year])
+    assert got["adjustments.ira_primary_comp"] == 18587
+    assert got["adjustments.ira_spouse_comp"] == 0
+    assert got["adjustments.ira_compensation"] == 18587
+    assert got["adjustments.ira_spouse_line5"] == 18587 - limit
+    assert got["adjustments.ira"] == 2 * limit
+
+
+# The 60,000 / -55,000 return above in every year: the year's limit is
+# deductible, and the couple's compensation is the 64,000 of wages.
+@pytest.mark.parametrize("year", YEARS)
+def test_joint_loss_leaves_the_years_limit_deductible(year: int) -> None:
+    filer = _person(60000, 0, covered_by_retirement_plan=False, form_1099_necs=_loss(55000))
+    filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("40000"))]
+    spouse = _person(4000, 0, covered_by_retirement_plan=False)
+    got = values(make(year, "mfj", primary=filer, spouse=spouse, adjustments=_ira(7000)))
+    limit = min(7000, LIMIT[year])
+    assert got["adjustments.ira_primary_comp"] == 60000
+    assert got["adjustments.ira_compensation"] == 64000
+    assert got["adjustments.ira"] == limit
+    assert got["agi.total"] == 49000 - limit
+
+
+# Single, age 40, 1099-NEC -5,000, interest 30,000, no contribution: Schedule 1
+# line 20 is 0, never negative. AGI 25,000; 2024: taxable 10,400, Tax Table 1,043.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "mfs"])
+def test_a_loss_without_wages_gives_no_negative_deduction(year: int, status: str) -> None:
+    filer: dict[str, object] = {
+        "form_1099_necs": _loss(5000),
+        "form_1099_ints": [Form1099INTData(interest_income=Decimal("30000"))],
+    }
+    got = values(make(year, status, primary=filer))
+    assert got["adjustments.ira_compensation"] == 0
+    assert got["adjustments.ira"] == 0
+    assert got["adjustments.total"] == 0
+    assert got["agi.total"] == 25000
+    if year == 2024:
+        assert got["taxable_income"] == 10400
+        assert got["tax.brackets"] == 1043
+
+
+# The same filer paying 7,000 has no compensation and deducts nothing.
+@pytest.mark.parametrize("year", YEARS)
+def test_a_loss_without_wages_supports_no_contribution(year: int) -> None:
+    filer: dict[str, object] = {
+        "form_1099_necs": _loss(5000),
+        "form_1099_ints": [Form1099INTData(interest_income=Decimal("30000"))],
+    }
+    got = values(make(year, primary=filer, adjustments=_ira(7000)))
+    assert got["adjustments.ira"] == 0
+    assert got["agi.total"] == 25000
+
+
+# Single, wages 10,000, 1099-NEC -4,000, interest 30,000, pays 7,000: the wages
+# are the compensation, so the year's limit is deductible.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "hoh", "mfs", "qss"])
+def test_single_loss_is_not_subtracted_from_wages(year: int, status: str) -> None:
+    filer = _person(10000, 0, covered_by_retirement_plan=False, form_1099_necs=_loss(4000))
+    filer["form_1099_ints"] = [Form1099INTData(interest_income=Decimal("30000"))]
+    got = values(
+        make(
+            year,
+            status,
+            primary=filer,
+            adjustments=_ira(7000),
+            other_dependents=1 if status in ("hoh", "qss") else 0,
+        )
+    )
+    assert got["adjustments.ira_compensation"] == 10000
+    assert got["adjustments.ira"] == min(7000, LIMIT[year])
+    assert got["agi.total"] == 36000 - min(7000, LIMIT[year])
+
+
+# ── Cents on a return that is not joint ─────────────────────
+#
+# As before the per-spouse limit: a deduction held down by compensation is the
+# compensation to the cent, and the person's own amount is figured before that
+# limit. Single, 40, one W-2 of 3,000.40, interest 30,000, pays 7,000.
+@pytest.mark.parametrize("year", YEARS)
+@pytest.mark.parametrize("status", ["single", "hoh", "mfs", "qss"])
+def test_compensation_limit_keeps_cents_when_not_joint(year: int, status: str) -> None:
+    filer: dict[str, object] = {
+        "w2s": [W2Data(wages=Decimal("3000.40"))],
+        "covered_by_retirement_plan": False,
+        "form_1099_ints": [Form1099INTData(interest_income=Decimal("30000"))],
+    }
+    got = values(
+        make(
+            year,
+            status,
+            primary=filer,
+            adjustments=_ira(7000),
+            other_dependents=1 if status in ("hoh", "qss") else 0,
+        )
+    )
+    assert got["adjustments.ira_primary"] == min(7000, LIMIT[year])
+    assert got["adjustments.ira_primary_line5"] == Decimal("3000.40")
+    assert got["adjustments.ira"] == Decimal("3000.40")
+    assert str(got["adjustments.ira"]) == "3000.40"
+    assert got["agi.total"] == 30000
 
 
 # ── Returns the fix must leave alone ────────────────────────

@@ -729,36 +729,43 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_compensation"
-    description: "Compensation supporting an IRA contribution: self-employment less deductible SE tax (Pub. 590-A; includes nontaxable combat pay, IRC 219(f)(7))"
+    description: "Compensation supporting an IRA contribution, everyone on the return: wages plus each person's net 1099-NEC income minus the deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7)). A person's net loss from self-employment counts as zero and is not subtracted from wages (Pub. 590-A, What Is Compensation)"
     form_line: "Pub 590-A"
     type: "formula"
-    expression: "earned - se_half + combat"
+    expression: "earned - min(nec_primary, zero) - min(nec_spouse, zero) - se_half + combat"
     inputs:
       earned: { ref: "input.earned_income.total" }
+      nec_primary: { ref: "input.1099nec.primary" }
+      nec_spouse: { ref: "input.1099nec.spouse" }
+      zero: { literal: "0" }
       se_half: { ref: "fed.2024.se.deduction" }
       combat: { ref: "input.military.combat_pay" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
   - id: "fed.2024.adjustments.ira_primary_comp"
-    description: "Primary taxpayer: own compensation for the IRA limit, which is wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7))"
+    description: "Primary taxpayer: own compensation for the IRA limit, which is wages plus net 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7)). A net loss from self-employment counts as zero and is not subtracted from wages (Pub. 590-A, What Is Compensation)"
     form_line: "Pub. 590-A Worksheet 1-2 Line 5"
     type: "formula"
-    expression: "earned - se_ded + combat"
+    expression: "earned - min(nec, zero) - se_ded + combat"
     inputs:
       earned: { ref: "input.earned_income.primary" }
+      nec: { ref: "input.1099nec.primary" }
+      zero: { literal: "0" }
       se_ded: { ref: "fed.2024.se.primary_deduction" }
       combat: { ref: "input.ira.primary_combat_pay" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 
   - id: "fed.2024.adjustments.ira_spouse_comp"
-    description: "Spouse: own compensation for the IRA limit, which is wages plus 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7))"
+    description: "Spouse: own compensation for the IRA limit, which is wages plus net 1099-NEC income minus that person's deduction for one-half of self-employment tax, plus nontaxable combat pay (IRC 219(f)(1) and (f)(7)). A net loss from self-employment counts as zero and is not subtracted from wages (Pub. 590-A, What Is Compensation)"
     form_line: "Pub. 590-A Worksheet 1-2 Line 5"
     type: "formula"
-    expression: "earned - se_ded + combat"
+    expression: "earned - min(nec, zero) - se_ded + combat"
     inputs:
       earned: { ref: "input.earned_income.spouse" }
+      nec: { ref: "input.1099nec.spouse" }
+      zero: { literal: "0" }
       se_ded: { ref: "fed.2024.se.spouse_deduction" }
       combat: { ref: "input.ira.spouse_combat_pay" }
     rounding: "ROUND_HALF_UP"
@@ -866,14 +873,16 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_primary"
-    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout), not more than that person's compensation limit"
+    description: "Deductible IRA amount of the primary taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)), line5)"
+    expression: "min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint))"
     inputs:
       paid: { ref: "input.adjustments.ira_contributions" }
       units: { ref: "fed.2024.adjustments.ira_primary_units" }
       line5: { ref: "fed.2024.adjustments.ira_primary_line5" }
+      joint: { ref: "input.flag.joint_return" }
+      big: { literal: "1000000000" }
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
@@ -916,14 +925,16 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira_spouse"
-    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout), not more than that person's compensation limit"
+    description: "Deductible IRA amount of the spouse taxpayer ($200 floor inside the phaseout); on a joint return not more than that person's compensation limit. A return that is not joint applies the compensation limit once, to the total on Schedule 1 line 20"
     form_line: "IRA Deduction Worksheet"
     type: "formula"
-    expression: "min(paid, max(units * ten, floor * min(units, one)), line5)"
+    expression: "min(paid, max(units * ten, floor * min(units, one)), line5 + big * (one - joint))"
     inputs:
       paid: { ref: "input.ira.spouse_contributions" }
       units: { ref: "fed.2024.adjustments.ira_spouse_units" }
       line5: { ref: "fed.2024.adjustments.ira_spouse_line5" }
+      joint: { ref: "input.flag.joint_return" }
+      big: { literal: "1000000000" }
       ten: { literal: "10" }
       floor: { literal: "200" }
       one: { literal: "1" }
@@ -931,14 +942,15 @@ rules:
     rounding_precision: 0
 
   - id: "fed.2024.adjustments.ira"
-    description: "IRA deduction: $7,000 per person plus $1,000 at 50+, phased out for plan participants, limited to compensation"
+    description: "IRA deduction: $7,000 per person plus $1,000 at 50+, phased out for plan participants, limited to compensation and never below zero"
     form_line: "Schedule 1 Line 20"
     type: "formula"
-    expression: "min(first + second, comp)"
+    expression: "max(min(first + second, comp), zero)"
     inputs:
       first: { ref: "fed.2024.adjustments.ira_primary" }
       second: { ref: "fed.2024.adjustments.ira_spouse" }
       comp: { ref: "fed.2024.adjustments.ira_compensation" }
+      zero: { literal: "0" }
     rounding: "ROUND_HALF_UP"
     rounding_precision: 2
 

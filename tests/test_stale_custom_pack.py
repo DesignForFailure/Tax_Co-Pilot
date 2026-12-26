@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """A custom federal pack copied before packs 1.2.0 / 2.2.0 keeps its old rules.
 
-The notices and the calculate page describe the standard pack. Where an older
-copy would answer with the old amount for the dependent care credit of a filer
-who can be claimed, the lifetime learning credit without a student who can
-have a number, or Schedule 8812 Part II-B, the return is refused instead. The
-old pack is rebuilt here from the 2024 pack by putting those rules back the way
-they were. All people are made up.
+The notices and the calculate page describe the standard pack. An older copy
+is refused for the kinds of return those fixes are about: the dependent care
+credit of a filer who can be claimed, the lifetime learning credit without a
+student who can have a number, and Schedule 8812 Part II-B. The refusal goes by
+the kind of return, whether or not the old rules would have given the same
+figure. The old pack is rebuilt here from the 2024 pack by putting those rules
+back the way they were. All people are made up.
 """
 
 import shutil
@@ -171,6 +172,65 @@ def test_part_ii_b_is_not_missed_at_line_17(old_pack: RulePack) -> None:
     inputs = make(YEAR, wages=60000, qualifying_children=3)
     assert _run(old_pack, inputs)["credits.actc.final"] == 781
     assert values(inputs)["credits.actc.final"] == 781
+
+
+# The guards go by the kind of return, not by whether the old rules happen to
+# reach the same figure; refusing is the safe side. Three returns on which the
+# old pack would have been right:
+#   Head of household, three children, W-2 20,000 with box 4 1,240.00 and box 6
+#   290.00. Line 20 = 15% x 17,500 = 2,625; line 21 = 1,530 is under the earned
+#   income credit of 7,830 on line 24, so line 27 is line 20, as before.
+#   Married filing separately, can be claimed, wages 60,000, 3,000 paid for one
+#   disabled person: no care credit on a separate return under either rule.
+#   Single, 'None yet', wages 11,840, lifetime learning expenses 8,896: no tax
+#   for a nonrefundable credit to reduce.
+def test_a_stale_copy_is_refused_even_where_its_figure_would_be_the_same(
+    old_pack: RulePack,
+) -> None:
+    w2 = W2Data(
+        wages=Decimal("20000"),
+        social_security_tax=Decimal("1240.00"),
+        medicare_tax=Decimal("290.00"),
+    )
+    family = make(YEAR, "hoh", qualifying_children=3, primary={"w2s": [w2]})
+    got = values(family)
+    assert got["credits.eic.final"] == 7830
+    assert got["credits.actc.phase_in"] == 2625
+    assert got["credits.actc.final"] == 2625
+    assert got["refund_or_owed"] == 10455
+    separate = make(
+        YEAR,
+        "mfs",
+        wages=60000,
+        can_be_claimed_as_dependent=True,
+        dependent_care_expenses=Decimal("3000"),
+        dependent_care_qualifying_persons=1,
+        dependent_care_disabled_persons=1,
+    )
+    assert values(separate)["credits.care.final"] == 0
+    student = make(
+        YEAR,
+        primary={"w2s": [W2Data(wages=Decimal("11840"))], "tin_type": TinType.NONE},
+        llc_expenses=Decimal("8896"),
+    )
+    assert values(student)["tax.after_credits"] == 0
+    for inputs in (family, separate, student):
+        with pytest.raises(UnsupportedScenarioError, match="also where its figure") as refusal:
+            _run(old_pack, inputs)
+        assert "Use the standard federal pack, or a copy made from it" in str(refusal.value)
+
+
+# The pages and documents say what the guards do: four kinds of return, and no
+# promise that only wrong figures are refused.
+@pytest.mark.parametrize(
+    "path", ["CHANGELOG.md", "ROADMAP.md", "app/templates/pages/calculate.html"]
+)
+def test_documents_say_a_stale_copy_is_refused_by_kind_of_return(path: str) -> None:
+    text = " ".join(Path(path).read_text().split())
+    assert "is refused for four kinds of return" in text
+    assert "whether or not its old rules would have given the same figure" in text
+    assert "where it would give the old amount" not in text
+    assert "is refused only in four cases" not in text
 
 
 # A custom pack that leaves a credit out altogether is not an old copy of it.

@@ -161,7 +161,7 @@ class WhatIfEngine:
         without.evaluate(fixed={f"fed.{yr}.credits.eic.final": b_eic})
         # A blank W-2 box can decide the credit on this side only: the smaller
         # EIC leaves more of line 23 standing.
-        check_computed_scenario(base, yr, without.resolved)
+        check_computed_scenario(base, yr, without.resolved, without.evaluated_with)
         a_refund = a_run.output.refund_or_owed
         b_refund = without.resolved[f"fed.{yr}.refund_or_owed"]
 

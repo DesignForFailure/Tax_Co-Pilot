@@ -6,8 +6,9 @@ The engine prefers an explicit refusal to a plausible but wrong number.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from decimal import ROUND_HALF_UP, Decimal
+from collections.abc import Callable, Mapping
+from decimal import Decimal
+from itertools import combinations
 
 from app.engine.rule_loader import RulePackError
 from app.models.domain import (
@@ -33,6 +34,11 @@ STATE_CODES = COMMUNITY_PROPERTY_STATES | frozenset(
 
 class UnsupportedScenarioError(RulePackError):
     """The return describes a situation this engine cannot compute correctly."""
+
+
+# Figures the same return on the same pack again with the given ``input.*``
+# values in place of the resolved ones, and returns every resolved value.
+Reevaluate = Callable[[Mapping[str, Decimal]], Mapping[str, Decimal]]
 
 
 def _check_community_property(inputs: TaxReturnInput) -> None:
@@ -245,9 +251,16 @@ def check_supported_scenario(inputs: TaxReturnInput, year: int) -> None:
 
 
 def check_computed_scenario(
-    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+    inputs: TaxReturnInput,
+    year: int,
+    resolved: Mapping[str, Decimal],
+    with_inputs: Reevaluate | None = None,
 ) -> None:
-    """Refuse situations that can only be detected from computed amounts."""
+    """Refuse situations that can only be detected from computed amounts.
+
+    ``with_inputs`` figures the return again with some inputs changed; without
+    it a blank age beside an IRA contribution is always asked for.
+    """
     zero = Decimal("0")
     credit = resolved.get(f"fed.{year}.credits.eic.final", zero)
     if credit > 0 and _childless_age_unknown(inputs, year):
@@ -271,7 +284,7 @@ def check_computed_scenario(
     _check_pack_has_later_fixes(inputs, year, resolved)
     _check_savers_answers(inputs, year, resolved)
     _check_aotc_under_24(inputs, year, resolved)
-    _check_blank_ages(inputs, year, resolved)
+    _check_blank_ages(inputs, year, resolved, with_inputs)
     _check_education_students(inputs, year, resolved)
     if resolved.get(f"fed.{year}.credits.actc.blank_box_effect", zero) > 0:
         raise UnsupportedScenarioError(
@@ -289,10 +302,25 @@ def check_computed_scenario(
             )
 
 
+# Said in each refusal of a pack copied before a fix: the guards go by the kind
+# of return and the rule the pack lacks, so a return is also refused where the
+# old rules would have reached the same figure. That is the safe side.
+_STALE_PACK_REMEDY = (
+    "A copy made before that fix is refused for every return of this kind, also where "
+    "its figure would be the same. Use the standard federal pack, or a copy made from "
+    "it after this update"
+)
+
+
 def _check_ira_with_benefits(
     inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
 ) -> None:
-    """Refuse on a pack whose IRA modified AGI leaves out Social Security benefits."""
+    """Refuse on a pack whose IRA modified AGI leaves out Social Security benefits.
+
+    Every return with a contribution, a workplace plan that counts and benefits
+    is refused on such a pack, whether or not the benefits would have changed
+    the deduction.
+    """
     if f"fed.{year}.adjustments.ira_ss_taxable" in resolved:
         return
     zero = Decimal("0")
@@ -305,21 +333,28 @@ def _check_ira_with_benefits(
     if paid > 0 and (own_plan or spouse_plan) and inputs.total_social_security_benefits() > 0:
         raise UnsupportedScenarioError(
             "Unsupported: this rule pack does not apply IRS Publication 590-A Appendix B "
-            "(IRA deduction with a workplace plan and Social Security benefits). Use the "
-            "standard federal pack, or a copy made from it after this update"
+            "(IRA deduction with a workplace plan and Social Security benefits). "
+            + _STALE_PACK_REMEDY
         )
 
 
 def _check_pack_has_later_fixes(
     inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
 ) -> None:
-    """Refuse on a pack copied before three fixes where its result would be the old one.
+    """Refuse three kinds of return on a pack copied before the fixes for them.
 
     The notices and the page describe the standard pack, so an older copy must
-    not answer in their name. A pack that has no such credit at all is left alone.
+    not answer in their name. Each guard goes by the kind of return and the rule
+    the pack lacks, not by whether the old rules would have given another
+    figure: a claimable filer with care expenses, a lifetime learning credit
+    amount when nobody can be a student with a number, and three or more
+    children with an additional child tax credit below line 17. Many such
+    returns come out the same on the old rules and are refused all the same;
+    telling them apart would mean keeping the old rules here. A pack that has
+    no such credit at all is left alone.
     """
     zero = Decimal("0")
-    remedy = "Use the standard federal pack, or a copy made from it after this update"
+    remedy = _STALE_PACK_REMEDY
     care = f"fed.{year}.credits.care."
     if (
         inputs.can_be_claimed_as_dependent
@@ -351,7 +386,8 @@ def _check_pack_has_later_fixes(
         and given is not None
         and unused is not None
         and cap is not None
-        # At line 17 already: Part II-B could not add anything.
+        # At line 17 already: Part II-B could not add anything. Below it the
+        # part may or may not add something; that is not worked out here.
         and given < min(unused, cap)
     ):
         raise UnsupportedScenarioError(
@@ -472,43 +508,45 @@ def _check_aotc_under_24(
 
 
 def _check_blank_ages(
-    inputs: TaxReturnInput, year: int, resolved: Mapping[str, Decimal]
+    inputs: TaxReturnInput,
+    year: int,
+    resolved: Mapping[str, Decimal],
+    with_inputs: Reevaluate | None,
 ) -> None:
-    """Refuse where a blank age changes the IRA deduction."""
-    zero = Decimal("0")
-    prefix = f"fed.{year}.adjustments.ira_"
-    paid_by_role = {
-        TaxpayerRole.PRIMARY: ("primary", "spouse", inputs.adjustments.ira_contributions),
-        TaxpayerRole.SPOUSE: ("spouse", "primary", inputs.adjustments.spouse_ira_contributions),
-    }
-    for tp in inputs.taxpayers:
-        if tp.age_at_year_end is not None or tp.is_65_or_older:
-            continue
-        who, other, paid = paid_by_role[tp.role]
-        allowed = resolved.get(prefix + who, zero)
-        # The compensation limit does not depend on age, so a deduction held down
-        # by it is not a reason to ask. A pack without that limit has no such rule.
-        ceiling = min(paid, resolved.get(f"{prefix}{who}_line5", paid))
-        own_limit_open = zero < allowed < ceiling.quantize(Decimal("1"), ROUND_HALF_UP)
-        # The lower-paid spouse's limit subtracts this person's contributions up
-        # to this person's own limit (IRC 219(c)(1)(B)(ii)), which is higher from
-        # age 50. That matters only where more could be subtracted (less than was
-        # paid and than this person's pay was), and the other deduction would fall.
-        own_pay = max(resolved.get(f"{prefix}{who}_comp", zero), zero)
-        other_limit = resolved.get(f"{prefix}{other}_line5", zero)
-        subtracted = own_pay - (
-            other_limit - max(resolved.get(f"{prefix}{other}_comp", zero), zero)
-        )
-        more = min(paid, own_pay) - subtracted
-        other_limit_open = (
-            resolved.get(f"{prefix}{other}_lower", zero) > 0
-            and more > 0
-            and other_limit - more < resolved.get(prefix + other, zero)
-        )
-        if own_limit_open or other_limit_open:
-            raise UnsupportedScenarioError(
-                "The IRA limit is higher from age 50: enter the age at year end"
-            )
+    """Refuse where a blank age changes the IRA deduction.
+
+    A blank age is figured as under 50. The return is figured again with each
+    such person taken as 50 or over, alone and together; any other deduction
+    means the age is needed. Comparing the finished amounts covers the $200
+    floor, the compensation limit and the other spouse's line 5 without
+    repeating the pack's arithmetic here.
+    """
+    paid = inputs.adjustments.ira_contributions + inputs.adjustments.spouse_ira_contributions
+    blank = sorted(
+        {
+            f"input.ira.{tp.role}_age_50"
+            for tp in inputs.taxpayers
+            if tp.age_at_year_end is None and not tp.is_65_or_older
+        }
+    )
+    prefix = f"fed.{year}.adjustments.ira"
+    # No contribution, no deduction for an age to change.
+    if not blank or paid <= 0 or prefix not in resolved:
+        return
+    watched = [prefix]
+    if inputs.filing_status == FilingStatus.MFJ:
+        # Each spouse has a worksheet: one can gain what the other loses.
+        watched += [f"{prefix}_primary", f"{prefix}_spouse"]
+    ask = "The IRA limit is higher from age 50: enter the age at year end"
+    if with_inputs is None:
+        # Nothing to compare with, so the blank cannot be shown to be harmless.
+        raise UnsupportedScenarioError(ask)
+    one = Decimal("1")
+    for count in range(1, len(blank) + 1):
+        for older in combinations(blank, count):
+            other = with_inputs(dict.fromkeys(older, one))
+            if any(other.get(key) != resolved.get(key) for key in watched):
+                raise UnsupportedScenarioError(ask)
 
 
 def _filers(inputs: TaxReturnInput) -> int:

@@ -343,10 +343,17 @@ class TaxReturnInput(BaseModel):
         ]
 
     def wages_missing_box_4(self) -> Decimal:
-        """Wages on W-2s whose Box 4 is blank: Social Security tax may have been withheld."""
+        """Wages on W-2s whose Box 4 is blank: Social Security tax may have been withheld.
+
+        Box 4 is the tax on boxes 3 and 7, so an entered Box 3 (a typed 0
+        included) settles the base. Only a blank Box 3 leaves the larger of
+        Box 1 and Box 5 to stand in for it.
+        """
         return sum(
             (
                 self._payroll_wage_base(w)
+                if w.social_security_wages is None
+                else w.social_security_wages + (w.tips or Decimal("0"))
                 for tp in self.taxpayers
                 for w in tp.w2s
                 if w.social_security_tax is None
