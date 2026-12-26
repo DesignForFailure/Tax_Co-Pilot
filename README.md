@@ -513,6 +513,7 @@ Tax_Co-Pilot/
     ├── test_capital_loss_carryover.py
     ├── test_care_claimable_filer.py
     ├── test_chain_integrity.py
+    ├── test_childless_eic_missing_spouse.py
     ├── test_constants_editor.py
     ├── test_data_mgmt.py
     ├── test_deep_review_fixes.py

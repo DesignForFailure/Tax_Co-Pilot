@@ -27,7 +27,11 @@ from decimal import Decimal
 
 from app.engine.calculator import CalculationEngine
 from app.engine.rule_loader import RulePack
-from app.engine.scenario_checks import check_computed_scenario
+from app.engine.scenario_checks import (
+    SpouseNotEnteredError,
+    UnsupportedScenarioError,
+    check_computed_scenario,
+)
 from app.models.domain import FilingStatus, ScenarioComparison, ScenarioRun, TaxReturnInput
 
 # Two credits that a married person gets only on a joint return make an
@@ -190,6 +194,28 @@ class WhatIfEngine:
             )
         return advice
 
+    def _other_spouse_age_needed(self, base: TaxReturnInput) -> str:
+        """Say how to go on when the joint side needs the age of a spouse not entered.
+
+        The page sends one person when the Spouse section is blank and a status
+        other than Married Filing Jointly is selected, and then has no place
+        for the other spouse's age. With Married Filing Jointly it takes both
+        spouses but refuses the household entries; the Calculate page takes
+        both spouses and those entries.
+        """
+        study = " and whether they were a student" if base.tax_year == 2021 else ""
+        return (
+            "The earned income credit without a child depends on age, and on a joint return "
+            "either spouse can meet the age test (IRC 32(c)(1)(A)). The spouse entered does "
+            "not meet it and the Spouse section is blank, so the joint return could only be "
+            "figured without the credit, whatever the other spouse's age. To compare here, "
+            "select Married Filing Jointly and enter the other spouse with their age at year "
+            f"end{study}; entries made once for the household, such as dependents, are "
+            "refused there (the note under Filing Status on this page says which). Or figure "
+            "the joint return, with both spouses, and this spouse's separate return on the "
+            "Calculate page, which takes the household entries too."
+        )
+
     def _run_mfs_household(self, base: TaxReturnInput) -> tuple[Decimal, Decimal]:
         """Run MFS as one return per taxpayer and aggregate totals."""
         if not base.taxpayers:
@@ -244,7 +270,10 @@ class WhatIfEngine:
         a_inp = deepcopy(base)
         a_inp.filing_status = FilingStatus.MFJ
 
-        a_run = CalculationEngine(self.fed, a_inp).run()
+        try:
+            a_run = CalculationEngine(self.fed, a_inp).run()
+        except SpouseNotEnteredError as refusal:
+            raise UnsupportedScenarioError(self._other_spouse_age_needed(base)) from refusal
 
         a_tax = a_run.output.federal_tax
         a_refund_or_owed = a_run.output.refund_or_owed

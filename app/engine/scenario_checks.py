@@ -36,6 +36,14 @@ class UnsupportedScenarioError(RulePackError):
     """The return describes a situation this engine cannot compute correctly."""
 
 
+class SpouseNotEnteredError(UnsupportedScenarioError):
+    """A joint return entered with one person needs the other spouse's age.
+
+    Its own class because the what-if comparison builds such a return from one
+    person and has to word the way out for its own page.
+    """
+
+
 # Figures the same return on the same pack again with the given ``input.*``
 # values in place of the resolved ones, and returns every resolved value.
 Reevaluate = Callable[[Mapping[str, Decimal]], Mapping[str, Decimal]]
@@ -264,10 +272,19 @@ def check_computed_scenario(
     zero = Decimal("0")
     credit = resolved.get(f"fed.{year}.credits.eic.final", zero)
     if credit > 0 and _childless_age_unknown(inputs, year):
-        study = " and whether you were a student" if year == 2021 else ""
-        raise UnsupportedScenarioError(
-            "The earned income credit without a child depends on age: enter the age at "
-            f"year end{study}, for you and on a joint return your spouse (IRC 32(c)(1)(A))"
+        if _childless_age_unknown(inputs, year, entered_only=True):
+            # An answer of someone entered is missing, and it may settle the test.
+            study = " and whether you were a student" if year == 2021 else ""
+            raise UnsupportedScenarioError(
+                "The earned income credit without a child depends on age: enter the age at "
+                f"year end{study}, for you and on a joint return your spouse (IRC 32(c)(1)(A))"
+            )
+        study = " and whether they were a student" if year == 2021 else ""
+        raise SpouseNotEnteredError(
+            "The earned income credit without a child depends on age, and on a joint return "
+            "either spouse can meet the age test (IRC 32(c)(1)(A)). The person entered does "
+            "not meet it and this joint return has no spouse entered: add the spouse with "
+            f"their age at year end{study}"
         )
     # On a joint return that claims the credit neither spouse is anyone's
     # qualifying child (IRC 152(c)(1)(E), Pub. 596).
@@ -396,11 +413,24 @@ def _check_pack_has_later_fixes(
         )
 
 
-def _childless_age_unknown(inputs: TaxReturnInput, year: int) -> bool:
-    """A childless return where only an unanswered question could meet the age test."""
+def _spouse_not_entered(inputs: TaxReturnInput) -> bool:
+    """A joint return entered with fewer than two people."""
+    return inputs.filing_status == FilingStatus.MFJ and len(inputs.taxpayers) < 2
+
+
+def _childless_age_unknown(
+    inputs: TaxReturnInput, year: int, *, entered_only: bool = False
+) -> bool:
+    """A childless return where only an unanswered question could meet the age test.
+
+    On a joint return either spouse can meet it (IRC 32(c)(1)(A)(ii)(II)), so a
+    spouse who is not entered is an unanswered question too. ``entered_only``
+    leaves that spouse out, to tell whether an answer of the people entered is
+    missing as well.
+    """
     if inputs.qualifying_children + inputs.eic_only_children > 0:
         return False
-    unknown = inputs.filing_status == FilingStatus.MFJ and len(inputs.taxpayers) < 2
+    unknown = not entered_only and _spouse_not_entered(inputs)
     for tp in inputs.taxpayers:
         age = tp.age_at_year_end
         if year == 2021:
@@ -755,12 +785,19 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
     primary = [tp for tp in inputs.taxpayers if tp.role == TaxpayerRole.PRIMARY]
     spouse = [tp for tp in inputs.taxpayers if tp.role == TaxpayerRole.SPOUSE]
 
-    ages = [(tp.age_at_year_end, tp.is_65_or_older) for tp in inputs.taxpayers] or [(None, False)]
-    childless_25_64 = any(
-        not senior and (age is None or 25 <= age <= 64) for age, senior in ages
+    # The age test of the earned income credit without a child is met when
+    # either spouse meets it (IRC 32(c)(1)(A)(ii)(II)). A blank age counts as
+    # met, and so does a spouse who is not entered on a joint return: the credit
+    # is then figured as if the test were met, and check_computed_scenario
+    # refuses the return whenever that leaves a credit (_childless_age_unknown).
+    age_unasked = _spouse_not_entered(inputs) or not inputs.taxpayers
+    childless_25_64 = age_unasked or any(
+        not tp.is_65_or_older
+        and (tp.age_at_year_end is None or 25 <= tp.age_at_year_end <= 64)
+        for tp in inputs.taxpayers
     )
     # 2021: 19, or 24 for a specified student (Pub. 596 (2021)).
-    childless_19_up = any(
+    childless_19_up = age_unasked or any(
         tp.age_at_year_end is None
         or tp.is_65_or_older
         or tp.age_at_year_end >= 24
@@ -769,7 +806,7 @@ def resolve_situation_inputs(inputs: TaxReturnInput, year: int) -> dict[str, Dec
             and tp.student_status in (None, StudentStatus.NOT_A_STUDENT)
         )
         for tp in inputs.taxpayers
-    ) or not inputs.taxpayers
+    )
 
     covered_p = any(
         _covered(tp.covered_by_retirement_plan, tp.is_active_duty_military) for tp in primary
