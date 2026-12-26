@@ -5,6 +5,7 @@ Expected figures are worked from the statute, form or instructions named above
 each test. All household data is synthetic.
 """
 
+import re
 from decimal import Decimal
 from html import unescape
 from pathlib import Path
@@ -710,6 +711,34 @@ def test_what_if_page_asks_the_taxpayer_id_type() -> None:
     assert 'name="s_tin"' in text
 
 
+# The Form 8863 line 7 block tells most filers to skip it, so nothing that
+# every filer must answer may sit under its heading.
+def test_what_if_household_fields_are_not_under_the_line_7_heading() -> None:
+    page = TestClient(app, base_url="http://localhost").get("/whatif").text
+    cards = {
+        found.group(1): body
+        for body in page.split('<div class="card')[1:]
+        if (found := re.match(r'[^>]*id="([\w-]+)"', body))
+    }
+    education = cards["whatif-education"]
+    heading = education.index("(Form 8863 line 7)</h3>")
+    assert education.index('name="llc_expenses"') < heading
+    assert heading < education.index('name="aotc_support"')
+    assert heading < education.index('name="aotc_parent_alive"')
+    assert re.findall(r'name="(\w+)"', education[heading:]) == [
+        "aotc_support",
+        "aotc_parent_alive",
+    ]
+    for name in ("children_under_6", "advance_ctc", "eip3"):
+        assert f'name="{name}"' in cards["whatif-dependents"]
+    # The earned income credit's main-home answer sits with the other
+    # household answers above the taxpayer sections.
+    household = page.split('name="qc_of_another"')[1].split('id="whatif-primary"')[0]
+    assert 'name="no_us_home"' in household
+    for name in ("no_us_home", "children_under_6", "advance_ctc", "eip3"):
+        assert page.count(f'name="{name}"') == 1
+
+
 # Pub. 596, Rule 8, "Foster child" (2021-2025).
 @pytest.mark.parametrize("page", ["calculate", "whatif"])
 def test_qualifying_child_question_defines_a_foster_parent(page: str) -> None:
@@ -885,6 +914,60 @@ def test_lifetime_learning_notice_is_shown_with_the_result(path: str) -> None:
     text = "only if the student has an SSN or ITIN"
     assert text in _post(path, s_tin="none", llc_expenses="5000")
     assert text not in _post(path, llc_expenses="5000")
+
+
+def _what_if_joint_tax(page: str) -> str:
+    found = re.search(r'MFJ — Federal Tax</div>\s*<div class="value">(\$[\d,]+)</div>', page)
+    assert found is not None
+    return found.group(1)
+
+
+# 2024 joint return, wages 60,000: 60,000 - 29,200 = 30,800; Tax Table row
+# 30,800-30,850, joint column: 2,320 + 12% x (30,825 - 23,200) = 3,235.
+# Lifetime learning credit 20% x 5,000 = 1,000, so 2,235 with the credit.
+def test_what_if_notice_describes_the_joint_return_that_was_run() -> None:
+    # The MFJ vs MFS comparison ignores the posted status. A single filer with
+    # no number gets no credit, but the joint return run here has one person
+    # entered, which is not decided, so the credit is in the joint figure.
+    page = _post(
+        "/whatif",
+        scenario="filing_status",
+        filing_status="single",
+        p_tin="none",
+        llc_expenses="5000",
+        s_first="",
+        s_last="",
+    )
+    assert _what_if_joint_tax(page) == "$2,235"
+    assert "does not ask who the student is, so check this yourself" in page
+    assert "the app gives no lifetime learning credit" not in page
+
+
+def test_what_if_notice_still_says_when_the_joint_return_gets_no_credit() -> None:
+    page = _post(
+        "/whatif", scenario="filing_status", p_tin="none", s_tin="none", llc_expenses="5000"
+    )
+    assert _what_if_joint_tax(page) == "$3,235"
+    assert "Lifetime learning credit: not allowed on this return" in page
+    assert "the app gives no lifetime learning credit" in page
+
+
+def test_combat_pay_what_if_notice_follows_the_posted_status() -> None:
+    # This scenario runs the status that was posted, so a single filer with
+    # no number is told that no lifetime learning credit is given.
+    page = _post(
+        "/whatif",
+        scenario="combat_pay_election",
+        filing_status="single",
+        p_tin="none",
+        p_age="30",
+        p_combat_pay="1000",
+        qc_of_another="no",
+        llc_expenses="5000",
+        s_first="",
+        s_last="",
+    )
+    assert "the app gives no lifetime learning credit" in page
 
 
 @pytest.mark.parametrize("path", ["/calculate", "/whatif"])

@@ -5,16 +5,19 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Generator
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 import yaml as _yaml
 from starlette.testclient import TestClient
 
+from app.route_helpers.form_parsing import MAX_RULE_TEXT, MAX_TEXT
 from app.services.database import init_db
 from main import app
 
 CSRF = "test-csrf-token"
+RULE_PACKS = Path(__file__).resolve().parent.parent / "rule_packs"
 
 
 @pytest.fixture(autouse=True)
@@ -410,6 +413,128 @@ def test_save_existing_rule_via_post() -> None:
         follow_redirects=False,
     )
     assert r.status_code == 303
+
+
+class _EditorForm(HTMLParser):
+    """Collect what a browser would post from the rule editor form."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.fields: dict[str, str] = {}
+        self._in_form = False
+        self._select: str | None = None
+        self._first_option: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr = dict(attrs)
+        if tag == "form" and attr.get("id") == "rule-editor-form":
+            self._in_form = True
+        if not self._in_form or "disabled" in attr:
+            return
+        name = attr.get("name")
+        if tag == "input" and name:
+            if attr.get("type") in ("checkbox", "radio") and "checked" not in attr:
+                return
+            self.fields[name] = attr.get("value") or ""
+        elif tag == "select" and name:
+            self._select = name
+            self._first_option = None
+        elif tag == "option" and self._select is not None:
+            value = attr.get("value") or ""
+            if self._first_option is None:
+                # A select with nothing marked selected posts its first option.
+                self._first_option = value
+                self.fields[self._select] = value
+            if "selected" in attr:
+                self.fields[self._select] = value
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._in_form = False
+        elif tag == "select":
+            self._select = None
+
+
+def _shipped_rule(rules_file: Path, rule_id: str) -> dict[str, object]:
+    for rule in _yaml.safe_load(rules_file.read_text())["rules"]:
+        if rule["id"] == rule_id:
+            return dict(rule)
+    raise AssertionError(f"{rule_id} not found in {rules_file}")
+
+
+# The editor loads a rule into its form and posts every field back, so a
+# shipped rule it cannot save unchanged cannot be edited at all.
+@pytest.mark.parametrize(
+    ("pack", "rules_file", "rule_id", "description_length"),
+    [
+        ("federal/2024", "federal_2024_rules.yaml", "fed.2024.credits.care.persons_capped", 290),
+        ("federal/2024", "federal_2024_rules.yaml", "fed.2024.adjustments.ira_primary_line5", 451),
+        ("state/CA/2024", "state_CA_2024_rules.yaml", "ca.2024.credits.other_state", 217),
+    ],
+)
+def test_shipped_rule_with_a_long_description_saves_unchanged(
+    pack: str, rules_file: str, rule_id: str, description_length: int
+) -> None:
+    c = _client()
+    jurisdiction, year = pack.removeprefix("state/").split("/")
+    shipped = _shipped_rule(RULE_PACKS / pack / rules_file, rule_id)
+    assert len(str(shipped["description"])) == description_length
+
+    resp = c.post(
+        f"/rule-packs/{jurisdiction}/{year}/standard/clone",
+        data={"csrf_token": CSRF, "custom_name": "long_text"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    variant = str(resp.headers["location"]).rstrip("/").split("/")[-1]
+    url = f"/rule-packs/{jurisdiction}/{year}/{variant}/rules/{rule_id}"
+    page = c.get(url)
+    assert page.status_code == 200
+    form = _EditorForm()
+    form.feed(page.text)
+    assert form.fields["description"] == shipped["description"]
+
+    saved = c.post(url, data={**form.fields, "csrf_token": CSRF}, follow_redirects=False)
+    assert saved.status_code == 303, saved.text
+    stored = _shipped_rule(RULE_PACKS / pack / variant / "rules.yaml", rule_id)
+    assert stored["description"] == shipped["description"]
+    assert stored["expression"] == shipped["expression"]
+
+
+def test_every_shipped_rule_fits_the_editor_limits() -> None:
+    rules_files = sorted(RULE_PACKS.rglob("*_rules.yaml"))
+    # One per shipped pack, so a renamed file cannot empty the check.
+    assert len(rules_files) == len(list(RULE_PACKS.rglob("*_manifest.yaml"))) > 0
+    too_long: list[str] = []
+    for rules_file in rules_files:
+        for rule in _yaml.safe_load(rules_file.read_text())["rules"]:
+            for field, limit in (
+                ("id", MAX_TEXT),
+                ("form_line", MAX_TEXT),
+                ("description", MAX_RULE_TEXT),
+                ("expression", MAX_RULE_TEXT),
+            ):
+                if len(str(rule.get(field, ""))) > limit:
+                    too_long.append(f"{rule['id']} {field}")
+    assert too_long == []
+
+
+def test_rule_text_longer_than_the_editor_limit_is_still_refused() -> None:
+    c = _client()
+    variant = _clone(c, "too_long")
+    r = c.post(
+        f"/rule-packs/federal/2024/{variant}/rules/fed.2024.gross_income.wages",
+        data={
+            "csrf_token": CSRF,
+            "rule_id": "fed.2024.gross_income.wages",
+            "rule_type": "sum",
+            "description": "x" * (MAX_RULE_TEXT + 1),
+            "sum_items_ref": "input.w2.wages",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 400
+    assert f"description exceeds {MAX_RULE_TEXT} characters" in r.text
 
 
 def test_delete_rule_via_post() -> None:

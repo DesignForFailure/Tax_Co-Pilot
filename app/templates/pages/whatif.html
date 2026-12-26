@@ -42,10 +42,13 @@
 <div class="notice notice-error">
     <h2 class="heading-danger">Cannot Compare This Scenario Yet</h2>
     <p>{{ error }}</p>
+    {% if posted %}
+    <p>Your entries are kept in the form below: correct them there and submit again. The browser's Back button can lose added W-2, 1099 and student rows.</p>
+    {% endif %}
 </div>
 {% endif %}
 
-<form method="POST" action="/whatif">
+<form method="POST" action="/whatif"{% if posted %} data-posted='{{ posted | tojson }}'{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
     <div class="card section-anchor" id="whatif-filing">
@@ -91,6 +94,7 @@
     <div class="card">
         <label><input type="checkbox" name="community_allocated" value="1"> Community property or blank state: the amounts entered for each spouse are already what belongs on a separate return</label>
         <div><label>Are you a qualifying child of another person, for the earned income credit? Not needed on a joint return</label><select name="qc_of_another"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select><p class="field-hint">Answer Yes if all three are true for some person. (1) That person is your parent, stepparent, foster parent or grandparent (step, foster and great-grandparents count), or your brother, sister, half or step brother or sister, aunt or uncle (great, half and step ones count). A foster parent counts only if an authorized placement agency or a court order placed you with them. (2) At the end of the year you were under 19, or under 24 and a full-time student in at least 5 months, and either way younger than that person (or their spouse, if they file jointly); or you were permanently and totally disabled at any time in the year, at any age. (3) You lived with that person in the US for more than half the year (a temporary absence, such as for school, still counts). This is so whether or not they claim you. But a person does not count if they are not required to file a tax return and either do not file one or file only to get back withheld or estimated tax.</p></div>
+        <div><label><input type="checkbox" name="no_us_home" value="1"> Our main home was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty</label></div>
     </div>
 
     <div class="card section-anchor" id="whatif-primary">
@@ -298,6 +302,14 @@
             <div><label>Qualifying Persons for Dependent Care (Form 2441)</label><input type="number" name="care_persons" value="0" min="0" max="20"></div>
             <div><label>Dependent Care Expenses Paid</label><input type="text" name="care_expenses" placeholder="0"></div>
         </div>
+        <div class="section-header">
+            <h3>2021 only: child tax credit and recovery rebate</h3>
+        </div>
+        <div class="form-row-3">
+            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
+            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
+            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021; 0 if none"></div>
+        </div>
     </div>
 
     <div class="card section-anchor" id="whatif-education">
@@ -317,12 +329,6 @@
         <p class="text-dim text-sm u-mb-12">Answer these only if you claim the American opportunity credit, were under 24 at the end of the year and are not filing a joint return. The app also uses your Age at Year End and, at ages 19 to 23, your Student answer (Full-time: enrolled full-time during any part of 5 calendar months, or in a full-time on-farm training course). If you were under 18, or 18 to 23 with earned income under half of your support (and, from 19, a full-time student), and a parent was alive, and the return is not joint, none of the credit is refunded: all of it can only reduce your tax.</p>
         <div><label>Was your earned income less than half of your support? Needed at ages 18 to 23</label><select name="aotc_support"><option value="">Not answered</option><option value="no">No, half or more</option><option value="yes">Yes, less than half</option></select><p class="field-hint">Earned income: wages, salaries, professional fees and other pay for work you actually did, including the part of a scholarship or fellowship that is pay for teaching, research or other services required to get it. Pay from a corporation counts only up to a reasonable allowance for your work, not any part that is really a distribution of its earnings or profits. In a business where both your work and capital produce the income, count a reasonable allowance for your work, at most 30% of your share of the net profit after the deduction for one-half of self-employment tax; if capital is not a factor, the 30% limit does not apply. Support: food, shelter, clothing, medical and dental care, education and the like, from you, your parents and anyone else, at what was paid for it (fair market value for lodging or property). A scholarship is not support if you were a full-time student.</p></div>
         <div><label>Was at least one of your parents alive at the end of the year? Needed under age 24</label><select name="aotc_parent_alive"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
-        <div><label><input type="checkbox" name="no_us_home" value="1"> Our main home was not in the US for more than half the year. Do not tick for military stationed abroad on extended active duty</label></div>
-        <div class="form-row-3">
-            <div><label>Children Under 6 (2021)</label><input type="number" name="children_under_6" value="0" min="0" max="20"></div>
-            <div><label>Advance Child Tax Credit Received (2021, Letter 6419)</label><input type="text" name="advance_ctc" placeholder="Required for 2021 with children"></div>
-            <div><label>Third Economic Impact Payment (2021, Letter 6475)</label><input type="text" name="eip3" placeholder="Required for 2021; 0 if none"></div>
-        </div>
     </div>
 
     <div class="card section-anchor" id="whatif-payments">

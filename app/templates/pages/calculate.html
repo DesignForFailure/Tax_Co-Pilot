@@ -42,6 +42,9 @@
 <div class="notice notice-error">
     <h2 class="heading-danger">Calculation Error</h2>
     <p>{{ error }}</p>
+    {% if posted %}
+    <p>Your entries are kept in the form below: correct them there and submit again. The browser's Back button can lose added W-2, 1099 and student rows.</p>
+    {% endif %}
 </div>
 {% endif %}
 
@@ -69,7 +72,7 @@
     </ul>
 </div>
 
-<form method="POST" action="/calculate">
+<form method="POST" action="/calculate"{% if posted %} data-posted='{{ posted | tojson }}'{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf }}">
 
     <div class="card section-anchor" id="filing-information">

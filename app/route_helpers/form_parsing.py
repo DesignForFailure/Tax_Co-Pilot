@@ -29,6 +29,11 @@ from app.models.domain import (
 )
 
 MAX_TEXT = 200
+# Rule descriptions and formula expressions in the shipped packs run past
+# MAX_TEXT (up to 451 and 235 characters). The rule editor must be able to
+# save back what it loaded, with room left to add to it.
+MAX_RULE_TEXT = 1000
+MAX_FIELD_NAME = 128
 MAX_INDEXED_ENTRIES = 50
 MAX_IMPORT_BYTES = 10 * 1024 * 1024
 MAX_RESTORE_BYTES = 100 * 1024 * 1024
@@ -84,12 +89,31 @@ def sanitize_filename(raw: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "", raw)
 
 
-def form_str(fd: Mapping[str, object], key: str, default: str = "") -> str:
-    """Extract a trimmed string from form data bounded to MAX_TEXT."""
+def form_str(
+    fd: Mapping[str, object], key: str, default: str = "", *, max_len: int = MAX_TEXT
+) -> str:
+    """Extract a trimmed string from form data bounded to ``max_len``."""
     raw = str(fd.get(key, default) or default).strip()
-    if len(raw) > MAX_TEXT:
-        raise ValueError(f"{key} exceeds {MAX_TEXT} characters")
+    if len(raw) > max_len:
+        raise ValueError(f"{key} exceeds {max_len} characters")
     return raw
+
+
+def posted_form_values(fd: FormData) -> dict[str, str]:
+    """Return the posted text fields so a re-rendered form can show them again.
+
+    The CSRF token is left out: the page gets a fresh one and the old one
+    must not be readable from the markup. A value longer than MAX_TEXT is
+    left out too: it was refused for its length and no field takes more, so
+    echoing it would only let one request inflate the page.
+    """
+    posted: dict[str, str] = {}
+    for key, value in fd.multi_items():
+        if key == "csrf_token" or not isinstance(value, str):
+            continue
+        if len(key) <= MAX_FIELD_NAME and len(value) <= MAX_TEXT:
+            posted[key] = value
+    return posted
 
 
 def form_money(fd: Mapping[str, object], key: str, default: str = "0") -> Decimal:
@@ -101,7 +125,7 @@ def parse_rule_form(fd: FormData) -> dict[str, Any]:
     """Parse the rule editor form into a rule dictionary."""
     rule_id = form_str(fd, "rule_id")
     rule_type = form_str(fd, "rule_type")
-    description = form_str(fd, "description")
+    description = form_str(fd, "description", max_len=MAX_RULE_TEXT)
     form_line = form_str(fd, "form_line")
 
     rule: dict[str, Any] = {
@@ -142,7 +166,7 @@ def parse_rule_form(fd: FormData) -> dict[str, Any]:
         rule["inputs"] = {"items": items}
 
     elif rule_type == "formula":
-        rule["expression"] = form_str(fd, "expression")
+        rule["expression"] = form_str(fd, "expression", max_len=MAX_RULE_TEXT)
         inputs: dict[str, Any] = {}
         idx = 0
         while True:
@@ -441,7 +465,7 @@ def collect_indices(fd: FormData, prefix: str) -> list[int]:
         # Bound the length before the regex runs: IDX_RE's lazy prefix group
         # can backtrack superlinearly, and form-field *names* are attacker-
         # controlled and otherwise unbounded (MAX_TEXT only caps values).
-        if key.startswith(prefix_under) and len(key) <= 128:
+        if key.startswith(prefix_under) and len(key) <= MAX_FIELD_NAME:
             match = IDX_RE.fullmatch(key)
             if match and match.group(1) == prefix:
                 idx = int(match.group(2))
